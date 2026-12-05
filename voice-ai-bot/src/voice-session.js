@@ -153,7 +153,7 @@ export class VoiceSession {
     this.conversation.addUser(speaker, text);
     if (config.transcript) {
       log(`${speaker}: ${text}  (heard in ${secs(t0)})`);
-      await this.#post(`**${speaker}:** ${text}`);
+      this.#post(`**${speaker}:** ${text}`); // no waiting: answering matters more
     }
 
     // Wake word: only answer when called by name.
@@ -204,13 +204,16 @@ export class VoiceSession {
     const thinkTime = secs(t1);
     if (config.transcript) {
       log(`${config.botName}: ${answer}`);
-      await this.#post(`**${config.botName}:** ${answer}`);
+      this.#post(`**${config.botName}:** ${answer}`);
     }
 
     const t2 = Date.now();
     const audio = await speak(answer);
-    if (this.hushCount !== hushAtStart) return; // someone used /tyst meanwhile
-    log(`Reply ready: thinking ${thinkTime}, voice ${secs(t2)}`);
+    if (this.hushCount !== hushAtStart) {
+      audio.destroy?.(); // someone used /tyst meanwhile
+      return;
+    }
+    log(`Reply ready: thinking ${thinkTime}, voice starts after ${secs(t2)}`);
     await this.#play(audio);
   }
 
@@ -228,9 +231,11 @@ export class VoiceSession {
   }
 
   async #play(audio) {
-    if (this.stopped) return;
+    if (this.stopped) return audio.destroy?.();
     // FFmpeg (inside @discordjs/voice) converts the MP3 or WAV into Opus for Discord.
-    const resource = createAudioResource(Readable.from(audio), {
+    // The audio is either finished bytes (Piper) or a stream still being made (Edge).
+    const input = Buffer.isBuffer(audio) ? Readable.from(audio) : audio;
+    const resource = createAudioResource(input, {
       inputType: StreamType.Arbitrary,
     });
     this.player.play(resource);
