@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Conversation, isPhantom, mentionsName, normalize } from '../src/conversation.js';
+
+const opts = { botName: 'Nova', wakeWord: true, followUpMs: 20_000, historyLines: 4 };
+
+test('normalize strips punctuation, case and accents', () => {
+  assert.equal(normalize('  Hej, NÖVA!  Hur mår du? '), 'hej nova hur mar du');
+});
+
+test('mentionsName matches whole words only', () => {
+  assert.ok(mentionsName('Hey Nova, tell me a joke', 'Nova'));
+  assert.ok(mentionsName('nova?', 'Nova'));
+  assert.ok(!mentionsName('I talked to Novak today', 'Nova'));
+  assert.ok(mentionsName('ok mister robot what time is it', 'Mister Robot'));
+});
+
+test('Whisper phantom phrases are ignored', () => {
+  assert.ok(isPhantom('Thank you.'));
+  assert.ok(isPhantom('  you '));
+  assert.ok(!isPhantom('Thank you Nova, that was funny'));
+});
+
+test('wake word: answers when named, and for follow-ups shortly after', () => {
+  const c = new Conversation(opts);
+  assert.ok(!c.shouldRespond('u1', 'what is for dinner', 0));
+  assert.ok(c.shouldRespond('u1', 'Nova what is for dinner', 0));
+  c.addBot('Pizza, obviously.', 'u1', 1_000);
+  assert.ok(c.shouldRespond('u1', 'why pizza', 10_000)); // follow-up
+  assert.ok(!c.shouldRespond('u2', 'why pizza', 10_000)); // someone else
+  assert.ok(!c.shouldRespond('u1', 'why pizza', 30_000)); // too late
+});
+
+test('wake word off: answers everything', () => {
+  const c = new Conversation({ ...opts, wakeWord: false });
+  assert.ok(c.shouldRespond('u1', 'anything at all'));
+});
+
+test('history merges speakers into turns and keeps only recent lines', () => {
+  const c = new Conversation(opts);
+  c.addUser('Julia', 'hi');
+  c.addUser('Alex', 'hello');
+  c.addBot('Hey both!', 'u1');
+  c.addUser('Julia', 'Nova tell a joke');
+  assert.deepEqual(c.toMessages(), [
+    { role: 'user', content: 'Julia: hi\nAlex: hello' },
+    { role: 'assistant', content: 'Hey both!' },
+    { role: 'user', content: 'Julia: Nova tell a joke' },
+  ]);
+  c.addUser('Alex', 'one more');
+  assert.equal(c.lines.length, 4); // oldest line dropped
+  c.clear();
+  assert.deepEqual(c.toMessages(), []);
+});

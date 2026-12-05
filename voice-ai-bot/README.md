@@ -1,0 +1,92 @@
+# AI voice-chat bot
+
+A Discord bot that sits in your voice channel, listens, and talks back with an AI voice. Say its name ("Nova, tell us a joke!") and it answers out loud.
+
+It costs nothing to run and installs nothing on your computer: it runs in GitHub Codespaces (a free cloud computer in your browser), uses Groq's free tier to understand speech and think, and speaks with Piper, a free voice that runs inside the Codespace.
+
+## Before game night: one-time setup (about 15 minutes)
+
+### 1. Create the bot in Discord
+
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**. The name you give it becomes the bot's display name.
+2. Open the **Bot** tab, click **Reset Token**, and copy the token. It is the bot's password: keep it private.
+3. Open **OAuth2 > URL Generator**. Tick the scopes **bot** and **applications.commands**, then the bot permissions **View Channels**, **Send Messages**, **Connect**, **Speak** and **Use Voice Activity**.
+4. Open the generated URL, pick your server and click **Authorize**.
+
+No "privileged intents" need switching on.
+
+### 2. Get a free Groq key
+
+Sign up at [console.groq.com](https://console.groq.com), open **API Keys**, and create a key. No card is needed.
+
+For extra privacy, open **Settings > Data Controls** and turn on **Zero Data Retention** (see Privacy below).
+
+### 3. Open the Codespace
+
+1. On the repo page on GitHub, click **Code > Codespaces > Create codespace** (pick the "AI voice-chat bot" configuration if asked).
+2. Wait a few minutes while it installs everything and downloads the voice.
+3. In the file `voice-ai-bot/.env`, paste your Discord token after `DISCORD_TOKEN=` and your Groq key after `GROQ_API_KEY=`.
+
+Tip: instead of the `.env` file you can save the two secrets once under GitHub **Settings > Codespaces > Secrets**, and every new Codespace gets them automatically.
+
+## On game night
+
+In the Codespace terminal:
+
+```sh
+cd voice-ai-bot
+npm run doctor   # checks everything is set up; fix anything marked FIX
+npm start        # starts the bot
+```
+
+Then in Discord: join a voice channel and type `/join`. Talk to it by saying its name in a sentence. When you're done, type `/leave`, press **Ctrl+C** in the terminal, and stop the Codespace (**Codespaces** menu > **Stop current codespace**) so it doesn't use up your free hours.
+
+| Command | What it does |
+| --- | --- |
+| `/join` | The bot joins the voice channel you're in and starts listening |
+| `/leave` | The bot leaves and forgets the conversation |
+| `/ignore-me` | The bot stops listening to your voice (use it again to undo) |
+
+## Settings
+
+All in `.env`; restart the bot after changing them.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `BOT_NAME` | `Nova` | The name it answers to |
+| `WAKE_WORD` | `on` | `on`: answers only when you say its name (plus follow-ups within 20 seconds). `off`: answers everything |
+| `PERSONA` | cheerful, loves puns | Its personality, in plain words |
+| `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
+| `PIPER_VOICE` | `en_US-lessac-medium` | The voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
+| `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
+| `GROQ_CHAT_MODEL` | `llama-3.3-70b-versatile` | Which free Groq model writes the replies |
+
+## How it works
+
+Every reply goes round the same loop. The code for each step is in `src/`:
+
+1. **Listen** (`voice-session.js`): when someone starts talking, Discord tells the bot who it is. The bot subscribes to that person's audio, which arrives as small compressed Opus packets. Discord voice is end-to-end encrypted, and the `@discordjs/voice` library decrypts it. When the person has been quiet for 0.9 seconds, that's the end of their sentence.
+2. **Prepare the audio** (`audio.js`): the Opus packets are decoded to raw sound, then shrunk from Discord's 48,000 samples per second in stereo to 16,000 in mono, which is all speech recognition needs. Very short or silent clips are skipped.
+3. **Transcribe** (`groq.js`): the clip is sent to Whisper on Groq, which sends back the words as text.
+4. **Decide** (`conversation.js`): if the sentence contains the bot's name (or follows up on its last answer), it replies. The last 16 lines of conversation are kept in memory, labeled with who said them, so replies make sense.
+5. **Think** (`groq.js`): the conversation and a short "you are Nova, keep it brief" instruction go to a Groq chat model, which writes a one-to-three-sentence reply.
+6. **Speak** (`tts.js`): Piper turns the reply into a WAV file, and FFmpeg converts it to Opus so the bot can play it in the channel.
+
+`index.js` ties it together: it logs in, adds the slash commands to your server, and starts or stops a voice session.
+
+## Privacy
+
+- **No recordings are saved.** Audio stays in memory only long enough to be sent to Groq for transcription, then is discarded. Nothing is written to disk.
+- **What goes to Groq:** each sentence spoken while the bot is in the channel, even ones that don't contain its name (it has to transcribe them to hear its name). Groq says it [doesn't keep inference data by default](https://console.groq.com/docs/your-data), except possibly up to 30 days for abuse and reliability checks. Turning on **Zero Data Retention** in Groq's Data Controls switches that off too.
+- **Memory:** the bot remembers the last 16 lines as text, in memory only, and forgets them on `/leave`. With `TRANSCRIPT=off` (the default), nothing is posted or logged.
+- **Consent:** the bot announces itself when it joins. Tell your friends before using it, and anyone can use `/ignore-me` or ask you to `/leave`.
+
+## Free limits
+
+Groq's free tier allows roughly 8 hours of transcribed speech and 1,000 replies a day, with a cap on tokens that in practice means about 100 to 200 replies. If it runs out, the bot says so in the text channel and keeps going once the limit resets. Codespaces gives about 60 free hours a month.
+
+## Troubleshooting
+
+- Run `npm run doctor` first; it checks Node, FFmpeg, the voice and your Groq key.
+- **The bot joins but never answers:** make sure you say its name, or set `WAKE_WORD=off` and `TRANSCRIPT=on` to see what it hears.
+- **`/join` doesn't show up:** restart the bot; it adds the commands when it starts.
