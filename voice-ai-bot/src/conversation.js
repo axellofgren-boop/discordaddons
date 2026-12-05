@@ -93,6 +93,7 @@ export class Conversation {
   }
 
   addUser(speaker, text) {
+    this.userLines = (this.userLines ?? 0) + 1;
     this.#push({ role: 'user', speaker, text });
   }
 
@@ -142,7 +143,20 @@ export function stripOwnName(reply, botName) {
   return text.trim();
 }
 
-export function systemPrompt({ botName, persona, language }) {
+const LANGUAGE_NAMES = {
+  sv: 'Swedish',
+  en: 'English',
+  da: 'Danish',
+  no: 'Norwegian',
+  nb: 'Norwegian',
+  fi: 'Finnish',
+  de: 'German',
+  es: 'Spanish',
+  fr: 'French',
+};
+const languageName = (code) => LANGUAGE_NAMES[code] ?? code;
+
+export function systemPrompt({ botName, persona, language, replyLanguage = language }) {
   return [
     `You are ${botName}, an AI friend hanging out in a Discord voice call with a group of friends.`,
     persona,
@@ -152,7 +166,10 @@ export function systemPrompt({ botName, persona, language }) {
     "- Each user line starts with the speaker's name, like \"Julia: hi\". Use names naturally.",
     `- Never start your reply with your own name or a "${botName}:" label; just say the words.`,
     '- The text comes from speech recognition and may have mistakes; guess the meaning.',
-    `- Reply in the language the people speak (usually "${language}").`,
+    replyLanguage === language
+      ? `- People speak ${languageName(language)}; reply in ${languageName(language)}.`
+      : `- People speak ${languageName(language)} to you. You understand it perfectly, but you ` +
+        `always answer in ${languageName(replyLanguage)}, never in ${languageName(language)}.`,
     'Keep it friendly and fun.',
   ].join('\n');
 }

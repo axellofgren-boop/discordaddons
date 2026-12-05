@@ -82,3 +82,11 @@ test('aliases are accepted as the name', () => {
   const c = new Conversation({ ...opts, botName: 'Bosse', botAliases: ['Bossan'], followUpMs: 0 });
   assert.ok(c.shouldRespond('u1', 'Bossan kom igen'));
 });
+
+test('system prompt: reply language can differ from the spoken one', async () => {
+  const { systemPrompt } = await import('../src/conversation.js');
+  const same = systemPrompt({ botName: 'Bosse', persona: 'x', language: 'sv' });
+  assert.match(same, /reply in Swedish/);
+  const mixed = systemPrompt({ botName: 'Bosse', persona: 'x', language: 'sv', replyLanguage: 'en' });
+  assert.match(mixed, /always answer in English, never in Swedish/);
+});

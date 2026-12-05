@@ -17,7 +17,10 @@ export const config = {
 
   botName: env.BOT_NAME?.trim() || 'Nova',
   wakeWord: (env.WAKE_WORD ?? 'on').trim().toLowerCase() !== 'off',
+  // The language people speak (what speech recognition listens for).
   language: env.LANGUAGE?.trim() || 'en',
+  // The language the bot answers in. Defaults to the same as LANGUAGE.
+  replyLanguage: env.REPLY_LANGUAGE?.trim() || env.LANGUAGE?.trim() || 'en',
   // Other names Whisper may write instead of the bot's name, comma-separated.
   botAliases: (env.BOT_ALIASES ?? '')
     .split(',')
@@ -25,7 +28,7 @@ export const config = {
     .filter(Boolean),
   // Voice engine: "edge" (natural Microsoft voices, needs internet) or "piper" (local).
   ttsEngine: (env.TTS_ENGINE ?? 'edge').trim().toLowerCase() === 'piper' ? 'piper' : 'edge',
-  edgeVoice: env.EDGE_VOICE?.trim() || defaultEdgeVoice(env.LANGUAGE?.trim() || 'en'),
+  edgeVoice: env.EDGE_VOICE?.trim() || defaultEdgeVoice(env.REPLY_LANGUAGE?.trim() || env.LANGUAGE?.trim() || 'en'),
   // Speaking speed for the edge voice, like +10% or -5%.
   edgeRate: env.EDGE_RATE?.trim() || '+0%',
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-lessac-medium',

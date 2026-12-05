@@ -23,6 +23,7 @@ import { Conversation, isPhantom, stripOwnName, systemPrompt } from './conversat
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
 import { speak } from './tts.js';
 
+const secs = (since) => `${((Date.now() - since) / 1000).toFixed(1)} s`;
 const log = (...args) => console.log(new Date().toISOString().slice(11, 19), ...args);
 
 export class VoiceSession {
@@ -38,8 +39,10 @@ export class VoiceSession {
     this.guild = voiceChannel.guild;
     this.listening = new Set(); // user ids whose current sentence we are capturing
     this.ignored = new Set(); // user ids who asked not to be listened to (/ignore-me)
-    this.queue = Promise.resolve(); // replies happen one at a time, in order
-    this.queued = 0;
+    this.transcribing = 0; // sentences being turned into text right now
+    this.replying = false; // true while Bosse is thinking or talking
+    this.pendingReplyTo = null; // who called him while he was busy
+    this.linesAnswered = 0; // how many lines of conversation his last answer had seen
     this.hushCount = 0; // goes up on /tyst; replies started before that are dropped
     this.quotaWarned = false;
     this.conversation = new Conversation(config);
@@ -120,25 +123,24 @@ export class VoiceSession {
   #enqueue(userId, pcm) {
     const ms = pcmDurationMs(pcm.length);
     if (ms < config.minSpeechMs) return; // a cough or click, not words
-    if (this.queued >= 3) {
-      log('Too much at once; dropping a sentence');
+    // Everyone's sentences are transcribed side by side, so nothing waits
+    // behind a reply that is being thought up or spoken.
+    if (this.transcribing >= 6) {
+      log('Too many people talking at once; skipping a sentence');
       return;
     }
-    this.queued++;
-    this.queue = this.queue
-      .then(() => this.#handle(userId, pcm))
+    this.transcribing++;
+    this.#hear(userId, pcm)
       .catch((err) => log('Error:', err.message))
-      .finally(() => this.queued--);
+      .finally(() => this.transcribing--);
   }
 
-  async #handle(userId, pcm) {
+  /** Step 3: turn one sentence into text, remember it, and decide whether to answer. */
+  async #hear(userId, pcm) {
     if (this.stopped) return;
-    const started = Date.now();
-    const hushAtStart = this.hushCount;
-
-    // Step 3: shrink the audio and send it to Whisper (Groq) to get text back.
     const mono = downmixTo16kMono(pcm);
     if (rms(mono) < 0.005) return; // basically silence
+    const t0 = Date.now();
     let text;
     try {
       text = await transcribe(pcmToWav(mono));
@@ -150,14 +152,44 @@ export class VoiceSession {
     const speaker = await this.#nameOf(userId);
     this.conversation.addUser(speaker, text);
     if (config.transcript) {
-      log(`${speaker}: ${text}`);
+      log(`${speaker}: ${text}  (heard in ${secs(t0)})`);
       await this.#post(`**${speaker}:** ${text}`);
     }
 
-    // Wake word: only answer when called by name (or in a follow-up right after).
-    if (!this.conversation.shouldRespond(userId, text)) return;
+    // Wake word: only answer when called by name.
+    if (this.conversation.shouldRespond(userId, text)) this.#requestReply(userId);
+  }
 
-    // Step 4: ask the AI model (Groq) for a short reply.
+  /**
+   * Bosse answers one thing at a time. If someone calls him while he is busy,
+   * he answers once he is done, using the whole conversation so far
+   * (several calls while busy become one answer).
+   */
+  #requestReply(userId) {
+    if (this.replying) {
+      this.pendingReplyTo = userId;
+      return;
+    }
+    this.replying = true;
+    this.#answer(userId)
+      .catch((err) => log('Error:', err.message))
+      .finally(() => {
+        this.replying = false;
+        const next = this.pendingReplyTo;
+        this.pendingReplyTo = null;
+        // Only answer again if someone said something new after he started thinking.
+        const somethingNew = (this.conversation.userLines ?? 0) > this.linesAnswered;
+        if (next && somethingNew && !this.stopped) this.#requestReply(next);
+      });
+  }
+
+  /** Steps 4 and 5: think up a reply, turn it into speech, play it. */
+  async #answer(userId) {
+    if (this.stopped) return;
+    const hushAtStart = this.hushCount;
+
+    const t1 = Date.now();
+    this.linesAnswered = this.conversation.userLines ?? 0;
     let answer;
     try {
       answer = stripOwnName(
@@ -167,17 +199,18 @@ export class VoiceSession {
     } catch (err) {
       return this.#handleError(err);
     }
-    if (!answer) return;
+    if (!answer || this.hushCount !== hushAtStart) return;
     this.conversation.addBot(answer, userId);
+    const thinkTime = secs(t1);
     if (config.transcript) {
       log(`${config.botName}: ${answer}`);
       await this.#post(`**${config.botName}:** ${answer}`);
     }
 
-    // Step 5: turn the reply into speech and play it in the channel.
+    const t2 = Date.now();
     const audio = await speak(answer);
     if (this.hushCount !== hushAtStart) return; // someone used /tyst meanwhile
-    log(`Reply ready in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    log(`Reply ready: thinking ${thinkTime}, voice ${secs(t2)}`);
     await this.#play(audio);
   }
 
