@@ -19,7 +19,7 @@ import {
 import prism from 'prism-media';
 import { config } from './config.js';
 import { downmixTo16kMono, pcmDurationMs, pcmToWav, rms } from './audio.js';
-import { Conversation, isPhantom, systemPrompt } from './conversation.js';
+import { Conversation, isPhantom, stripOwnName, systemPrompt } from './conversation.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
 import { speak } from './tts.js';
 
@@ -172,7 +172,10 @@ export class VoiceSession {
     // Step 4: ask the AI model (Groq) for a short reply.
     let answer;
     try {
-      answer = await reply(this.system, this.conversation.toMessages());
+      answer = stripOwnName(
+        await reply(this.system, this.conversation.toMessages()),
+        config.botName,
+      );
     } catch (err) {
       return this.#handleError(err);
     }

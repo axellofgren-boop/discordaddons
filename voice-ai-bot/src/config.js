@@ -34,8 +34,9 @@ export const config = {
   minSpeechMs: 400,
   // Clips are cut off at this length so one person can't hog the bot.
   maxSpeechMs: 20_000,
-  // After the bot answers someone, they can keep talking without its name for this long.
-  followUpMs: 20_000,
+  // After the bot answers someone, they can reply without saying its name for this
+  // many seconds. 0 (the default) = the name is needed every time.
+  followUpMs: (Number(env.FOLLOW_UP_SECONDS) || 0) * 1000,
   // How many recent lines of conversation the bot remembers.
   historyLines: 16,
 };

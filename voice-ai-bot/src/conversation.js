@@ -58,6 +58,7 @@ export class Conversation {
   shouldRespond(userId, text, now = Date.now()) {
     if (!this.wakeWord) return true;
     if (mentionsName(text, this.botName)) return true;
+    if (this.followUpMs <= 0) return false;
     const last = this.lastAnswered.get(userId);
     return last !== undefined && now - last <= this.followUpMs;
   }
@@ -100,6 +101,18 @@ export class Conversation {
   }
 }
 
+/**
+ * Models sometimes copy the "Name: text" style of the history and start their
+ * reply with their own name ("Bosse: Hej!"). Remove that so it isn't read aloud.
+ */
+export function stripOwnName(reply, botName) {
+  const escaped = botName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const prefix = new RegExp(`^\\s*\\**${escaped}\\**\\s*[:,\\-–—]\\**\\s*`, 'i');
+  let text = reply;
+  while (prefix.test(text)) text = text.replace(prefix, '');
+  return text.trim();
+}
+
 export function systemPrompt({ botName, persona, language }) {
   return [
     `You are ${botName}, an AI friend hanging out in a Discord voice call with a group of friends.`,
@@ -108,6 +121,7 @@ export function systemPrompt({ botName, persona, language }) {
     '- Answer in one to three short spoken sentences.',
     '- No lists, markdown, emoji, links or stage directions.',
     "- Each user line starts with the speaker's name, like \"Julia: hi\". Use names naturally.",
+    `- Never start your reply with your own name or a "${botName}:" label; just say the words.`,
     '- The text comes from speech recognition and may have mistakes; guess the meaning.',
     `- Reply in the language the people speak (usually "${language}").`,
     'Keep it friendly and fun.',

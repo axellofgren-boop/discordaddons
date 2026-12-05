@@ -52,3 +52,19 @@ test('history merges speakers into turns and keeps only recent lines', () => {
   c.clear();
   assert.deepEqual(c.toMessages(), []);
 });
+
+test('follow-ups are off by default: the name is needed every time', () => {
+  const c = new Conversation({ ...opts, botName: 'Bosse', followUpMs: 0 });
+  c.addBot('Hej!', 'u1', 0);
+  assert.ok(!c.shouldRespond('u1', 'vad gör du', 1_000));
+  assert.ok(c.shouldRespond('u1', 'Bosse vad gör du', 1_000));
+});
+
+test('stripOwnName removes a leading name label from replies', async () => {
+  const { stripOwnName } = await import('../src/conversation.js');
+  assert.equal(stripOwnName('Bosse: Hej allihopa!', 'Bosse'), 'Hej allihopa!');
+  assert.equal(stripOwnName('**Bosse:** Hej!', 'Bosse'), 'Hej!');
+  assert.equal(stripOwnName('Bosse, hej!', 'Bosse'), 'hej!');
+  assert.equal(stripOwnName('Bosse: Bosse: Hej', 'Bosse'), 'Hej');
+  assert.equal(stripOwnName('Jag heter Bosse!', 'Bosse'), 'Jag heter Bosse!');
+});
