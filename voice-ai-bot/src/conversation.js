@@ -205,6 +205,9 @@ export function systemPrompt({
     "- Each user line starts with the speaker's name, like \"Julia: hi\". Use names naturally.",
     `- Never start your reply with your own name or a "${botName}:" label; just say the words.`,
     '- The text comes from speech recognition and may have mistakes; guess the meaning.',
+    '- A line starting with "(singing)" means that person sang it, and "(humming a tune)" ' +
+      'that they hummed. React like a friend would: rate it, roast it, guess the song, ' +
+      'or sing a line back.',
     replyLanguage === language
       ? `- People speak ${languageName(language)}; reply in ${languageName(language)}.`
       : `- People speak ${languageName(language)} to you. You understand it perfectly, but you ` +

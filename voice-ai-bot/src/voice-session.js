@@ -28,6 +28,7 @@ import {
   stripVocalTags,
   systemPrompt,
 } from './conversation.js';
+import { detectSinging, hasMusicNotes, stripMusicNotes } from './singing.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
 import { lastVoice, speak } from './tts.js';
 
@@ -161,13 +162,22 @@ export class VoiceSession {
     } catch (err) {
       return this.#handleError(err);
     }
-    if (isPhantom(text)) return;
+
+    // Singing or talking? Whisper's ♪ marks, or our own ear for held notes.
+    const notes = hasMusicNotes(text);
+    const words = stripMusicNotes(text);
+    let line = words;
+    if (config.singDetect && (notes || detectSinging(mono).singing)) {
+      line = words && !isPhantom(words) ? `(singing) ${words}` : '(humming a tune)';
+    } else if (isPhantom(text)) {
+      return;
+    }
 
     const speaker = await this.#nameOf(userId);
-    this.conversation.addUser(speaker, text);
+    this.conversation.addUser(speaker, line);
     if (config.transcript) {
-      log(`${speaker}: ${text}  (heard in ${secs(t0)})`);
-      this.#post(`**${speaker}:** ${text}`); // no waiting: answering matters more
+      log(`${speaker}: ${line}  (heard in ${secs(t0)})`);
+      this.#post(`**${speaker}:** ${line}`); // no waiting: answering matters more
     }
 
     // Wake word: only answer when called by name.

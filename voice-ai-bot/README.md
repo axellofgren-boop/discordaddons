@@ -72,6 +72,7 @@ All in `.env`; restart the bot after changing them.
 | `HISTORY_LINES` | `30` | How many recent lines the bot sees word for word |
 | `MEMORY` | `on` | `on`: older lines become short notes, so he remembers the whole call for callbacks. Forgotten on `/leave` |
 | `FRIENDS` | empty | Fun facts about your friends that Bosse knows, on one line in quotes. Restart after changing |
+| `SING_DETECT` | `on` | Notices when someone sings or hums, so the bot can react to it |
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
 | `GROQ_CHAT_MODEL` | `openai/gpt-oss-20b` | Which free Groq model writes the replies (`npm run doctor` lists the ones your key can use) |
 
