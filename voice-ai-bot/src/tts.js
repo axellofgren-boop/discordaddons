@@ -46,6 +46,7 @@ function run(command, args, input) {
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      clearTimeout(firstAudioTimer);
       if (code === 0 && chunks.length) resolve(Buffer.concat(chunks));
       else reject(new Error(`${command} failed (exit ${code}): ${errors.trim().slice(-300)}`));
     });
@@ -81,7 +82,7 @@ export function speakPiper(text) {
  * bytes arrive, so Discord can start playing while the rest is still being made.
  * Rejects if Edge fails before any audio comes out.
  */
-export function streamEdge(text) {
+export function streamEdge(text, { firstAudioWithinMs = 30_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       'edge-tts',
@@ -92,9 +93,17 @@ export function streamEdge(text) {
     const timer = setTimeout(() => child.kill('SIGKILL'), 30_000);
     let errors = '';
     let started = false;
+    // If Microsoft hasn't sent any audio in time, the connection is stuck: give up.
+    const firstAudioTimer = setTimeout(() => {
+      if (started) return;
+      child.kill('SIGKILL');
+      child.stdout.destroy();
+      reject(new Error(`no audio within ${firstAudioWithinMs / 1000} s`));
+    }, firstAudioWithinMs);
     child.stderr.on('data', (c) => (errors += c));
     child.on('error', (err) => {
       clearTimeout(timer);
+      clearTimeout(firstAudioTimer);
       if (!started) reject(err);
     });
     child.on('close', (code) => {
@@ -103,6 +112,7 @@ export function streamEdge(text) {
     });
     child.stdout.once('data', (first) => {
       started = true;
+      clearTimeout(firstAudioTimer);
       child.stdout.pause();
       child.stdout.unshift(first); // put it back so the player gets every byte
       resolve(child.stdout);
@@ -147,6 +157,22 @@ export function voiceOrder() {
   );
 }
 
+/**
+ * Edge normally starts within about a second, but its connection sometimes gets
+ * stuck. Give it 2.5 s, then start over once (a fresh try is usually quick)
+ * before falling back to the slower voices.
+ */
+async function speakEdgeWithRetry(text) {
+  const started = Date.now();
+  try {
+    return await streamEdge(text, { firstAudioWithinMs: 2500 });
+  } catch (err) {
+    const waited = ((Date.now() - started) / 1000).toFixed(1);
+    console.log(`Edge voice stuck or failed after ${waited} s (${err.message.slice(-80)}); trying again`);
+    return streamEdge(text, { firstAudioWithinMs: 6000 });
+  }
+}
+
 let groqVoiceRestsUntil = 0; // after "free limit reached", don't ask again until then
 
 const engines = {
@@ -160,8 +186,7 @@ const engines = {
     });
   }, // acts out [tone] directions
   kokoro: (text) => streamKokoro(stripVocalTags(text)),
-  // Edge's hiccups are usually brief, so try it twice before the slower voices.
-  edge: (text) => streamEdge(stripVocalTags(text)).catch(() => streamEdge(stripVocalTags(text))),
+  edge: (text) => speakEdgeWithRetry(stripVocalTags(text)),
   piper: (text) => speakPiper(stripVocalTags(text)),
 };
 
