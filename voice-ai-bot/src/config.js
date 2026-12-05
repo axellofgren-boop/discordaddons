@@ -19,7 +19,7 @@ export const config = {
   wakeWord: (env.WAKE_WORD ?? 'on').trim().toLowerCase() !== 'off',
   language: env.LANGUAGE?.trim() || 'en',
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-lessac-medium',
-  chatModel: env.GROQ_CHAT_MODEL?.trim() || 'llama-3.3-70b-versatile',
+  chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
   persona:
     env.PERSONA?.trim() || 'You are cheerful, a little cheeky, and love bad puns.',

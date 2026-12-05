@@ -54,6 +54,10 @@ if (config.groqApiKey) {
       if (ids.has(model)) pass(`Groq model available: ${model}`);
       else fail(`Groq model not found: ${model} (pick another in .env)`);
     }
+    if (!ids.has(config.chatModel)) {
+      const chat = [...ids].filter((id) => !/whisper|guard|tts|orpheus/i.test(id)).sort();
+      console.log(`        Chat models your key can use: ${chat.join(', ')}`);
+    }
   } catch (err) {
     fail(`Groq key check failed: ${err.message}`);
   }

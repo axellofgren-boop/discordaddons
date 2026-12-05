@@ -59,7 +59,7 @@ All in `.env`; restart the bot after changing them.
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
 | `PIPER_VOICE` | `en_US-lessac-medium` | The voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
-| `GROQ_CHAT_MODEL` | `llama-3.3-70b-versatile` | Which free Groq model writes the replies |
+| `GROQ_CHAT_MODEL` | `openai/gpt-oss-20b` | Which free Groq model writes the replies (`npm run doctor` lists the ones your key can use) |
 
 ## How it works
 
