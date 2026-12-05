@@ -146,14 +146,32 @@ export class Conversation {
 
 /**
  * Models sometimes copy the "Name: text" style of the history and start their
- * reply with their own name ("Bosse: Hej!"). Remove that so it isn't read aloud.
+ * reply with their own name ("Bosse: Hej!"), sometimes after a quote mark or a
+ * [tone] tag, or write a little script with other people's lines too.
+ * Keep only Bosse's own words so no label is read aloud.
  */
 export function stripOwnName(reply, botName) {
   const escaped = botName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const prefix = new RegExp(`^\\s*\\**${escaped}\\**\\s*[:,\\-–—]\\**\\s*`, 'i');
-  let text = reply;
-  while (prefix.test(text)) text = text.replace(prefix, '');
-  return text.trim();
+  // Optional quote/bold/[tone] before the name, optional "(laughing)" after it.
+  const label = new RegExp(
+    `^([\\s"'“”*_]*)((?:\\[[^\\]\\n]{1,24}\\]\\s*)?)[\\s"'“”*_]*${escaped}[*_]*` +
+      `\\s*(?:\\([^)\\n]{1,24}\\)\\s*)?[*_]*\\s*(?::|,|-|–|—)[*_]*\\s*`,
+    'i',
+  );
+  // Another speaker's label at the start of a later line, like "Julia: ...".
+  const otherSpeaker = /^\s*[*_]*[\p{L}][\p{L}\p{N} ._-]{0,20}[*_]*\s*:\s/u;
+  const kept = [];
+  for (const [i, raw] of reply.split('\n').entries()) {
+    let line = raw;
+    let hadOwnLabel = false;
+    while (label.test(line)) {
+      line = line.replace(label, '$2');
+      hadOwnLabel = true;
+    }
+    if (i > 0 && !hadOwnLabel && otherSpeaker.test(line)) break; // the model is writing others' lines
+    kept.push(line);
+  }
+  return kept.join('\n').replace(/^["“]|["”]$/g, '').trim();
 }
 
 const LANGUAGE_NAMES = {
