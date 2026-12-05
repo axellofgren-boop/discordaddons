@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Conversation, isPhantom, mentionsName, normalize, formatLines } from '../src/conversation.js';
+import { Conversation, isPhantom, mentionsName, normalize, formatLines, focusOnCall } from '../src/conversation.js';
 
 const opts = { botName: 'Nova', wakeWord: true, followUpMs: 20_000, historyLines: 4 };
 
@@ -102,4 +102,13 @@ test('lines that fall out of the recent history are kept for the memory notes', 
   c.notes = 'Andreas owes Julia 100 kr.';
   c.clear();
   assert.equal(c.notes, '');
+});
+
+test('the reply is pointed at the line that called Bosse', () => {
+  const messages = [{ role: 'user', content: 'Julia: pizza tonight?\nAndreas: Bosse, are you awake?' }];
+  const focused = focusOnCall(messages, { speaker: 'Andreas', line: 'Bosse, are you awake?' });
+  assert.match(focused[0].content, /Andreas just said to you: "Bosse, are you awake\?"/);
+  assert.match(focused[0].content, /only background/);
+  assert.equal(messages[0].content.includes('background'), false); // original untouched
+  assert.deepEqual(focusOnCall(messages, null), messages);
 });
