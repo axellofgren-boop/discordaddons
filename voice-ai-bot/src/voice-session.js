@@ -29,7 +29,7 @@ import {
   systemPrompt,
 } from './conversation.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
-import { speak } from './tts.js';
+import { lastVoice, speak } from './tts.js';
 
 const secs = (since) => `${((Date.now() - since) / 1000).toFixed(1)} s`;
 const log = (...args) => console.log(new Date().toISOString().slice(11, 19), ...args);
@@ -223,7 +223,7 @@ export class VoiceSession {
       audio.destroy?.(); // someone used /tyst meanwhile
       return;
     }
-    log(`Reply ready: thinking ${thinkTime}, voice starts after ${secs(t2)}`);
+    log(`Reply ready: thinking ${thinkTime}, voice (${lastVoice}) starts after ${secs(t2)}`);
     await this.#play(audio);
   }
 

@@ -123,10 +123,16 @@ export async function speakGroq(text) {
 const lastNote = new Map(); // engine -> when we last said it failed
 
 function noteFailure(engine, err, next) {
-  if (Date.now() - (lastNote.get(engine) ?? 0) < 10 * 60_000) return;
+  if (Date.now() - (lastNote.get(engine) ?? 0) < 10 * 60_000) {
+    if (engine !== 'groq') console.log(`${engine} voice failed again; trying ${next}`);
+    return;
+  }
   lastNote.set(engine, Date.now());
   console.log(`${engine} voice failed (${err.message.slice(0, 160)}); trying ${next}`);
 }
+
+/** Which voice spoke the last reply (for the log). */
+export let lastVoice = '';
 
 /**
  * The voices to try, best first: the one in TTS_ENGINE, then the backups
@@ -154,7 +160,8 @@ const engines = {
     });
   }, // acts out [tone] directions
   kokoro: (text) => streamKokoro(stripVocalTags(text)),
-  edge: (text) => streamEdge(stripVocalTags(text)),
+  // Edge's hiccups are usually brief, so try it twice before the slower voices.
+  edge: (text) => streamEdge(stripVocalTags(text)).catch(() => streamEdge(stripVocalTags(text))),
   piper: (text) => speakPiper(stripVocalTags(text)),
 };
 
@@ -164,7 +171,9 @@ export async function speak(text) {
   let lastError = new Error('No voice is set up');
   for (const [i, engine] of order.entries()) {
     try {
-      return await engines[engine](text);
+      const audio = await engines[engine](text);
+      lastVoice = engine;
+      return audio;
     } catch (err) {
       lastError = err;
       noteFailure(engine, err, order[i + 1] ?? 'nothing else');
