@@ -29,7 +29,7 @@ import {
   systemPrompt,
 } from './conversation.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
-import { speak } from './tts.js';
+import { lastVoice, speak } from './tts.js';
 
 const secs = (since) => `${((Date.now() - since) / 1000).toFixed(1)} s`;
 const log = (...args) => console.log(new Date().toISOString().slice(11, 19), ...args);
@@ -56,7 +56,13 @@ export class VoiceSession {
     this.conversation = new Conversation(config);
     this.system = systemPrompt({ ...config, vocalTags: config.vocalTags, friends: config.friends });
     this.player = createAudioPlayer({
-      behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
+      behaviors: {
+        noSubscriber: NoSubscriberBehavior.Pause,
+        // Voices that stream (Edge, Kokoro) can pause briefly between pieces. By
+        // default the player gives up after 0.1 s without audio and cuts the
+        // sentence off; wait up to 15 s instead.
+        maxMissedFrames: 750,
+      },
     });
     this.player.on('error', (err) => log('Player error:', err.message));
   }
@@ -223,7 +229,7 @@ export class VoiceSession {
       audio.destroy?.(); // someone used /tyst meanwhile
       return;
     }
-    log(`Reply ready: thinking ${thinkTime}, voice starts after ${secs(t2)}`);
+    log(`Reply ready: thinking ${thinkTime}, voice (${lastVoice}) starts after ${secs(t2)}`);
     await this.#play(audio);
   }
 
