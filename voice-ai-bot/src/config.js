@@ -51,6 +51,8 @@ export const config = {
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-ryan-high',
   chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
+  // Fun facts about the people in your calls, so the bot "knows" you. One line.
+  friends: env.FRIENDS?.trim() || '',
   persona:
     env.PERSONA?.trim() || 'You are cheerful, a little cheeky, and love bad puns.',
 

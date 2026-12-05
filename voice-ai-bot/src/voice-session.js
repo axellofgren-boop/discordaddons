@@ -28,7 +28,6 @@ import {
   stripVocalTags,
   systemPrompt,
 } from './conversation.js';
-import { loadFriends } from './friends.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
 import { speak } from './tts.js';
 
@@ -55,7 +54,7 @@ export class VoiceSession {
     this.hushCount = 0; // goes up on /tyst; replies started before that are dropped
     this.quotaWarned = false;
     this.conversation = new Conversation(config);
-    this.system = systemPrompt({ ...config, vocalTags: config.vocalTags, friends: loadFriends() });
+    this.system = systemPrompt({ ...config, vocalTags: config.vocalTags, friends: config.friends });
     this.player = createAudioPlayer({
       behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
     });

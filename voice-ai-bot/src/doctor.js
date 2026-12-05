@@ -5,7 +5,6 @@ import { generateDependencyReport } from '@discordjs/voice';
 import { config, missingSecrets } from './config.js';
 import { existsSync } from 'node:fs';
 import { speakEdge, speakGroq, speakPiper, voiceOrder, voicePath } from './tts.js';
-import { friendsPath, loadFriends } from './friends.js';
 import { kokoroInstalled, speakKokoro, stopKokoro } from './kokoro.js';
 
 let ok = true;
@@ -106,11 +105,10 @@ if (config.groqApiKey) {
   }
 }
 
-const friends = loadFriends();
 console.log(
-  friends
-    ? `\nFriends file: ${friendsPath()} (${friends.split('\n').length} lines Bosse will know)`
-    : '\nNo friends file yet (optional): copy friends.example.md to friends.md',
+  config.friends
+    ? `\nFRIENDS is set: Bosse knows ${config.friends.length} characters of facts about you`
+    : '\nFRIENDS is empty (optional): add fun facts about your group to .env',
 );
 console.log(`\nVoices, in the order Bosse tries them: ${voiceOrder().join(' -> ')}`);
 console.log('\nDiscord voice libraries:');
