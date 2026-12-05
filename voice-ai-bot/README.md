@@ -23,8 +23,8 @@ For extra privacy, open **Settings > Data Controls** and turn on **Zero Data Ret
 
 ### 3. Open the Codespace
 
-1. On the repo page on GitHub, click **Code > Codespaces > Create codespace** (pick the "AI voice-chat bot" configuration if asked).
-2. Wait a few minutes while it installs everything and downloads the voice.
+1. On the repo page on GitHub, click **Code > Codespaces > Create codespace**.
+2. Wait a few minutes while it installs everything and downloads the voice. If the bot later says a package is missing, run `sh scripts/setup.sh` inside `voice-ai-bot` to install everything again.
 3. In the file `voice-ai-bot/.env`, paste your Discord token after `DISCORD_TOKEN=` and your Groq key after `GROQ_API_KEY=`.
 
 Tip: instead of the `.env` file you can save the two secrets once under GitHub **Settings > Codespaces > Secrets**, and every new Codespace gets them automatically.

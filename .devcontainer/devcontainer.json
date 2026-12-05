@@ -8,7 +8,7 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "24" },
     "ghcr.io/devcontainers/features/python:1": { "version": "3.12" }
   },
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y ffmpeg && pip install --user piper-tts && cd voice-ai-bot && npm install && npm run voices && cp -n .env.example .env",
+  "postCreateCommand": "sh voice-ai-bot/scripts/setup.sh",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
   "customizations": {
     "codespaces": { "openFiles": ["voice-ai-bot/README.md", "voice-ai-bot/.env"] }
