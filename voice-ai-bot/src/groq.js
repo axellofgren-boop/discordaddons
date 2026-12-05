@@ -63,7 +63,7 @@ export function webSearchActive() {
   return config.webSearch && searchAllowed && config.chatModel.startsWith('openai/gpt-oss');
 }
 
-export async function reply(system, messages, { temperature = 0.9, search = false } = {}) {
+export async function reply(system, messages, { temperature = config.chatTemperature, search = false } = {}) {
   const useSearch = search && webSearchActive();
   const body = {
     model: config.chatModel,
