@@ -16,7 +16,7 @@ import {
   StreamType,
   VoiceConnectionStatus,
 } from '@discordjs/voice';
-import prism from 'prism-media';
+import { collectSpeech } from './opus-collector.js';
 import { config } from './config.js';
 import { downmixTo16kMono, pcmDurationMs, pcmToWav, rms } from './audio.js';
 import { Conversation, isPhantom, stripOwnName, systemPrompt } from './conversation.js';
@@ -106,29 +106,15 @@ export class VoiceSession {
     const opus = this.connection.receiver.subscribe(userId, {
       end: { behavior: EndBehaviorType.AfterSilence, duration: config.silenceMs },
     });
-    // The decoder turns Opus into raw PCM sound samples.
-    const decoder = new prism.opus.Decoder({ rate: 48_000, channels: 2, frameSize: 960 });
-    const chunks = [];
-    let bytes = 0;
+    // Decode the Opus packets into raw PCM sound samples until the sentence ends.
     const maxBytes = (config.maxSpeechMs / 1000) * 48_000 * 2 * 2;
-
-    const finish = () => {
+    collectSpeech(opus, {
+      maxBytes,
+      onBadPacket: (err) => log(`Note: ${err.message} (harmless)`),
+    }).then((pcm) => {
       if (!this.listening.delete(userId)) return;
-      const pcm = Buffer.concat(chunks);
       this.#enqueue(userId, pcm);
-    };
-
-    decoder.on('data', (chunk) => {
-      chunks.push(chunk);
-      bytes += chunk.length;
-      if (bytes >= maxBytes) opus.destroy(); // talked for too long; cut it here
     });
-    decoder.on('error', (err) => log('Decode error:', err.message));
-    // When the Opus stream stops (silence, or cut off), let the decoder finish
-    // its last packets, then hand the whole sentence on.
-    opus.on('close', () => decoder.end());
-    decoder.on('end', finish);
-    opus.pipe(decoder);
   }
 
   #enqueue(userId, pcm) {
