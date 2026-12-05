@@ -51,17 +51,59 @@ async function groqFetch(path, init, label = '') {
   return init.raw ? Buffer.from(await res.arrayBuffer()) : res.json();
 }
 
+// Groq's free limits count per model, so when one model is busy we can often
+// use another. Each model "rests" until Groq says it may be asked again.
+const restsUntil = new Map();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Tries each model in turn, skipping those that are resting. If all of them are
+ * resting but one is free again within `maxWaitS` seconds, waits for it once.
+ */
+async function withFreeModel(models, call, { maxWaitS = 0 } = {}) {
+  let lastErr;
+  for (let round = 0; round < 2; round++) {
+    for (const model of models) {
+      if (Date.now() < (restsUntil.get(model) ?? 0)) continue;
+      try {
+        return await call(model);
+      } catch (err) {
+        if (!(err instanceof OutOfFreeQuotaError)) throw err;
+        lastErr = err;
+        const first = Date.now() >= (restsUntil.get(model) ?? 0);
+        restsUntil.set(model, Date.now() + Math.max(1, err.retryAfterSeconds) * 1000);
+        const next = models.find((m) => m !== model && Date.now() >= (restsUntil.get(m) ?? 0));
+        if (first) console.log(`${err.message}${next ? `; using ${next} meanwhile` : ''}`);
+      }
+    }
+    const soonest = Math.min(...models.map((m) => restsUntil.get(m) ?? 0));
+    const waitMs = soonest - Date.now();
+    if (round > 0 || waitMs > maxWaitS * 1000) break;
+    await sleep(Math.max(0, waitMs) + 100);
+  }
+  throw lastErr ?? new OutOfFreeQuotaError('Groq free limit reached', 5);
+}
+
+const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+
 /** WAV bytes in, text out. */
 export async function transcribe(wav) {
-  const form = new FormData();
-  form.append('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
-  form.append('model', config.sttModel);
-  form.append('language', config.language);
-  form.append('response_format', 'json');
-  form.append('temperature', '0');
-  // A hint that this name comes up, so Whisper spells it right more often.
-  form.append('prompt', `${config.botName}.`);
-  const data = await groqFetch('/audio/transcriptions', { method: 'POST', body: form });
+  const models = [config.sttModel, ...WHISPER_MODELS.filter((m) => m !== config.sttModel)];
+  const data = await withFreeModel(
+    models,
+    (model) => {
+      const form = new FormData();
+      form.append('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
+      form.append('model', model);
+      form.append('language', config.language);
+      form.append('response_format', 'json');
+      form.append('temperature', '0');
+      // A hint that this name comes up, so Whisper spells it right more often.
+      form.append('prompt', `${config.botName}.`);
+      return groqFetch('/audio/transcriptions', { method: 'POST', body: form }, model);
+    },
+    { maxWaitS: 5 },
+  );
   return (data.text ?? '').trim();
 }
 
@@ -69,7 +111,9 @@ export async function transcribe(wav) {
 // short or off, and leave room in the token budget for it.
 function thinkingOptions(model) {
   if (model.startsWith('openai/gpt-oss')) {
-    return { reasoning_effort: config.chatReasoning, include_reasoning: false, max_completion_tokens: 2048 };
+    // The backup model has a small per-minute budget, so it thinks briefly.
+    const effort = model === config.chatModel ? config.chatReasoning : 'low';
+    return { reasoning_effort: effort, include_reasoning: false, max_completion_tokens: 2048 };
   }
   if (model.startsWith('qwen/')) {
     return { reasoning_effort: 'none', max_completion_tokens: 300 };
@@ -86,19 +130,12 @@ export function webSearchActive() {
 
 // When the main chat model hits its free limit, think with the backup model
 // (it has its own separate limit) until the main one is free again.
-let mainModelRestsUntil = 0;
-
 export async function reply(system, messages, { temperature = config.chatTemperature, search = false } = {}) {
   const backup = config.chatBackupModel;
-  const useBackup = backup && backup !== config.chatModel && Date.now() < mainModelRestsUntil;
-  try {
-    return await replyWith(useBackup ? backup : config.chatModel, system, messages, { temperature, search });
-  } catch (err) {
-    if (useBackup || !(err instanceof OutOfFreeQuotaError) || !backup || backup === config.chatModel) throw err;
-    mainModelRestsUntil = Date.now() + Math.max(60, err.retryAfterSeconds) * 1000;
-    console.log(`${err.message}. Thinking with ${backup} until then.`);
-    return replyWith(backup, system, messages, { temperature, search });
-  }
+  const models = backup && backup !== config.chatModel ? [config.chatModel, backup] : [config.chatModel];
+  return withFreeModel(models, (model) => replyWith(model, system, messages, { temperature, search }), {
+    maxWaitS: 6,
+  });
 }
 
 async function replyWith(model, system, messages, { temperature, search }) {
