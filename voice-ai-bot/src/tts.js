@@ -72,11 +72,45 @@ export function speakPiper(text) {
   return run('python3', ['-m', 'piper', '-m', voicePath(), '-f', '-'], oneLine(text) + '\n');
 }
 
-/** Text in, audio bytes out (MP3 or WAV; FFmpeg plays either). */
+/**
+ * Starts Edge talking and hands back the audio as a stream as soon as the first
+ * bytes arrive, so Discord can start playing while the rest is still being made.
+ * Rejects if Edge fails before any audio comes out.
+ */
+export function streamEdge(text) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      'edge-tts',
+      ['--voice', config.edgeVoice, `--rate=${config.edgeRate}`, '--text', oneLine(text)],
+      // PYTHONUNBUFFERED: pass each piece of audio on at once instead of collecting 8 KB first.
+      { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PYTHONUNBUFFERED: '1' } },
+    );
+    const timer = setTimeout(() => child.kill('SIGKILL'), 30_000);
+    let errors = '';
+    let started = false;
+    child.stderr.on('data', (c) => (errors += c));
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      if (!started) reject(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (!started) reject(new Error(`edge-tts failed (exit ${code}): ${errors.trim().slice(-300)}`));
+    });
+    child.stdout.once('data', (first) => {
+      started = true;
+      child.stdout.pause();
+      child.stdout.unshift(first); // put it back so the player gets every byte
+      resolve(child.stdout);
+    });
+  });
+}
+
+/** Text in, audio out (MP3/WAV bytes or a stream of them; FFmpeg plays either). */
 export async function speak(text) {
   if (config.ttsEngine !== 'edge') return speakPiper(text);
   try {
-    return await speakEdge(text);
+    return await streamEdge(text);
   } catch (err) {
     if (!existsSync(voicePath())) throw err;
     console.log(`Edge voice failed (${err.message.slice(0, 120)}); using Piper instead`);
