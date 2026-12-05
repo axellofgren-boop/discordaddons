@@ -5,3 +5,4 @@ __pycache__/
 .env
 node_modules/
 voice-ai-bot/voices/
+voice-ai-bot/friends.md

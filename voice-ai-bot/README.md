@@ -70,6 +70,7 @@ All in `.env`; restart the bot after changing them.
 | `PIPER_VOICE` | `en_US-ryan-high` | Last backup voice, made inside the Codespace. Men: `en_US-ryan-high`, `en_US-joe-medium`. Women: `en_US-lessac-medium`. Swedish: `sv_SE-nst-medium`. Run `npm run voices` after changing |
 | `HISTORY_LINES` | `30` | How many recent lines the bot sees word for word |
 | `MEMORY` | `on` | `on`: older lines become short notes, so he remembers the whole call for callbacks. Forgotten on `/leave` |
+| `FRIENDS_FILE` | `friends.md` | Fun facts about your friends that Bosse knows. Copy `friends.example.md` to `friends.md`. Never uploaded to GitHub |
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
 | `GROQ_CHAT_MODEL` | `openai/gpt-oss-20b` | Which free Groq model writes the replies (`npm run doctor` lists the ones your key can use) |
 

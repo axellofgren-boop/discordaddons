@@ -35,3 +35,13 @@ test('the prompt only invites tone directions for the groq voice', () => {
   assert.match(systemPrompt({ ...base, vocalTags: true }), /\[sarcastic\]/);
   assert.doesNotMatch(systemPrompt(base), /\[sarcastic\]/);
 });
+
+test('the friends file is added to the prompt, without its comments', async () => {
+  const { loadFriends } = await import('../src/friends.js');
+  const text = loadFriends(new URL('../friends.example.md', import.meta.url).pathname);
+  assert.doesNotMatch(text, /Copy this file/);
+  assert.match(text, /^Julia:/);
+  const prompt = systemPrompt({ botName: 'Bosse', persona: 'Rude.', language: 'sv', replyLanguage: 'en', friends: text });
+  assert.match(prompt, /regulars in this call[\s\S]*Andreas/);
+  assert.equal(loadFriends('/no/such/file.md'), '');
+});
