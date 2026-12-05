@@ -1,0 +1,4 @@
+numpy>=2.0
+sounddevice>=0.5
+pedalboard>=0.9.16
+pynput>=1.8

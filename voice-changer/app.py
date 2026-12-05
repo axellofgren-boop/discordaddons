@@ -1,0 +1,161 @@
+"""Discord voice changer: start this, then pick "CABLE Output" as your
+microphone in Discord (User Settings > Voice & Video > Input Device).
+
+    python app.py                  window + hotkeys
+    python app.py --list-devices   show audio devices and their numbers
+    python app.py --input "Blue"   use the mic whose name contains "Blue"
+    python app.py --no-gui         run in the terminal, hotkeys only
+"""
+
+import argparse
+import queue
+import sys
+import time
+
+import sounddevice as sd
+
+from engine import VoiceChanger, find_devices
+from presets import OFF, PRESETS
+
+NAMES = [OFF] + list(PRESETS)  # index 0 = off, 1.. = presets
+
+
+def start_hotkeys(on_preset):
+    """Ctrl+Alt+0 switches effects off, Ctrl+Alt+1..9 picks a preset."""
+    try:
+        from pynput import keyboard
+    except ImportError:
+        print("pynput isn't installed, so hotkeys are off.")
+        return None
+    bindings = {}
+    for i, name in enumerate(NAMES[:10]):
+        bindings[f"<ctrl>+<alt>+{i}"] = (lambda n=name: on_preset(n))
+    listener = keyboard.GlobalHotKeys(bindings)
+    listener.start()
+    return listener
+
+
+def run_gui(vc, device_text):
+    import tkinter as tk
+    from tkinter import ttk
+
+    events = queue.Queue()  # hotkeys arrive on another thread
+    root = tk.Tk()
+    root.title("Discord voice changer")
+    root.resizable(False, False)
+    frame = ttk.Frame(root, padding=14)
+    frame.grid()
+
+    choice = tk.StringVar(value=vc.preset_name)
+
+    def pick(name):
+        vc.set_preset(name)
+        choice.set(name)
+
+    ttk.Label(frame, text="Voice", font=("Segoe UI", 11, "bold")).grid(row=0, column=0, sticky="w")
+    for i, name in enumerate(NAMES):
+        hint = f"Ctrl+Alt+{i}" if i < 10 else ""
+        ttk.Radiobutton(
+            frame, text=f"{name}    {hint}", value=name, variable=choice,
+            command=lambda n=name: pick(n),
+        ).grid(row=1 + i, column=0, sticky="w", pady=1)
+
+    row = len(NAMES) + 1
+    ttk.Label(frame, text="Mic level").grid(row=row, column=0, sticky="w", pady=(10, 0))
+    meter = ttk.Progressbar(frame, length=220, maximum=100)
+    meter.grid(row=row + 1, column=0, sticky="w")
+
+    ttk.Label(frame, text="Volume to Discord").grid(row=row + 2, column=0, sticky="w", pady=(10, 0))
+    volume = tk.DoubleVar(value=100)
+    ttk.Scale(
+        frame, from_=0, to=200, variable=volume, length=220,
+        command=lambda v: setattr(vc, "volume", float(v) / 100),
+    ).grid(row=row + 3, column=0, sticky="w")
+
+    monitor = tk.BooleanVar(value=False)
+    ttk.Checkbutton(
+        frame, text="Let me hear myself (use headphones)", variable=monitor,
+        command=lambda: vc.set_monitor(monitor.get()),
+    ).grid(row=row + 4, column=0, sticky="w", pady=(10, 0))
+
+    ttk.Label(frame, text=device_text, foreground="#666", justify="left").grid(
+        row=row + 5, column=0, sticky="w", pady=(10, 0)
+    )
+
+    def tick():
+        while not events.empty():
+            pick(events.get_nowait())
+        meter["value"] = min(100, vc.level * 400)
+        root.after(50, tick)
+
+    listener = start_hotkeys(events.put)
+    tick()
+    try:
+        root.mainloop()
+    finally:
+        if listener:
+            listener.stop()
+
+
+def run_console(vc):
+    def announce(name):
+        vc.set_preset(name)
+        print(f"Voice: {name}")
+
+    listener = start_hotkeys(announce)
+    print("Running. Ctrl+Alt+0..9 switches voices, Ctrl+C quits.")
+    for i, name in enumerate(NAMES):
+        print(f"  Ctrl+Alt+{i}  {name}")
+    try:
+        while True:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if listener:
+            listener.stop()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--list-devices", action="store_true", help="show audio devices and quit")
+    parser.add_argument("--input", help="mic name (part of it) or number; default is your default mic")
+    parser.add_argument("--output", default="CABLE Input", help='output name or number (default "CABLE Input")')
+    parser.add_argument("--blocksize", type=int, default=480, help="samples per block; raise to 960 if it crackles")
+    parser.add_argument("--preset", default=OFF, choices=NAMES, help="voice to start with")
+    parser.add_argument("--no-gui", action="store_true", help="no window, hotkeys only")
+    args = parser.parse_args()
+
+    if args.list_devices:
+        print(sd.query_devices())
+        return
+
+    in_idx, out_idx, api = find_devices(args.input, args.output)
+    device_text = (
+        f"Mic: {sd.query_devices(in_idx)['name']}\n"
+        f"Sending to: {sd.query_devices(out_idx)['name']}\n"
+        f"Audio system: {api}"
+    )
+    print(device_text)
+
+    vc = VoiceChanger(in_idx, out_idx, blocksize=args.blocksize)
+    vc.set_preset(args.preset)
+    vc.start()
+    print(f"Delay through this app: about {vc.latency_ms()} ms")
+    try:
+        if args.no_gui:
+            run_console(vc)
+        else:
+            run_gui(vc, device_text)
+    finally:
+        vc.stop()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"\nSomething went wrong: {exc}", file=sys.stderr)
+        if sys.platform == "win32":
+            input("Press Enter to close...")
+        sys.exit(1)
