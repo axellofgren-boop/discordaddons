@@ -11,15 +11,36 @@ export class OutOfFreeQuotaError extends Error {
   }
 }
 
-async function groqFetch(path, init) {
+// Which part of Bosse each Groq call is, so the log can say what ran out.
+const PARTS = {
+  '/audio/transcriptions': 'listening (Whisper)',
+  '/chat/completions': 'thinking',
+  '/audio/speech': 'voice',
+};
+
+/** Groq's 429 text says which limit, e.g. "on tokens per day (TPD)". Keep just that bit. */
+function limitKind(body) {
+  try {
+    const msg = JSON.parse(body)?.error?.message ?? '';
+    const m = msg.match(/on ([a-z ]+\([A-Z]+\))/);
+    return m ? m[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+async function groqFetch(path, init, label = '') {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${config.groqApiKey}`, ...init.headers },
   });
   if (res.status === 429) {
     const wait = res.headers.get('retry-after');
+    const kind = limitKind(await res.text().catch(() => ''));
+    const part = [PARTS[path], label].filter(Boolean).join(', ');
     throw new OutOfFreeQuotaError(
-      `Groq free limit reached${wait ? ` (try again in ${wait} s)` : ''}`,
+      `Groq free limit reached for ${part}${kind ? `, ${kind}` : ''}` +
+        `${wait ? ` (try again in ${wait} s)` : ''}`,
       Number(wait) || 0,
     );
   }
@@ -63,22 +84,41 @@ export function webSearchActive() {
   return config.webSearch && searchAllowed && config.chatModel.startsWith('openai/gpt-oss');
 }
 
+// When the main chat model hits its free limit, think with the backup model
+// (it has its own separate limit) until the main one is free again.
+let mainModelRestsUntil = 0;
+
 export async function reply(system, messages, { temperature = config.chatTemperature, search = false } = {}) {
-  const useSearch = search && webSearchActive();
+  const backup = config.chatBackupModel;
+  const useBackup = backup && backup !== config.chatModel && Date.now() < mainModelRestsUntil;
+  try {
+    return await replyWith(useBackup ? backup : config.chatModel, system, messages, { temperature, search });
+  } catch (err) {
+    if (useBackup || !(err instanceof OutOfFreeQuotaError) || !backup || backup === config.chatModel) throw err;
+    mainModelRestsUntil = Date.now() + Math.max(60, err.retryAfterSeconds) * 1000;
+    console.log(`${err.message}. Thinking with ${backup} until then.`);
+    return replyWith(backup, system, messages, { temperature, search });
+  }
+}
+
+async function replyWith(model, system, messages, { temperature, search }) {
+  const useSearch = search && webSearchActive() && model.startsWith('openai/gpt-oss');
   const body = {
-    model: config.chatModel,
+    model,
     messages: [{ role: 'system', content: system }, ...messages],
-    ...thinkingOptions(config.chatModel),
+    ...thinkingOptions(model),
     temperature,
     ...(useSearch ? { tools: [{ type: 'browser_search' }], tool_choice: 'auto' } : {}),
   };
+  const post = () =>
+    groqFetch(
+      '/chat/completions',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      model,
+    );
   let data;
   try {
-    data = await groqFetch('/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    data = await post();
   } catch (err) {
     // If Groq won't do web search on this key, carry on without it.
     if (!useSearch || err instanceof OutOfFreeQuotaError || !/\b4\d\d\b/.test(err.message)) throw err;
@@ -86,11 +126,7 @@ export async function reply(system, messages, { temperature = config.chatTempera
     console.log(`Web search isn't available (${err.message.slice(0, 160)}); answering without it`);
     delete body.tools;
     delete body.tool_choice;
-    data = await groqFetch('/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    data = await post();
   }
   const text = data.choices?.[0]?.message?.content ?? '';
   // Some models think out loud inside <think> tags; never read that aloud.

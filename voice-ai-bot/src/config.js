@@ -53,6 +53,12 @@ export const config = {
   edgeRate: env.EDGE_RATE?.trim() || '+0%',
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-ryan-high',
   chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
+  // Used while the main model is out of free quota. "off" turns this off.
+  chatBackupModel: (() => {
+    const v = (env.GROQ_BACKUP_CHAT_MODEL ?? '').trim();
+    if (v.toLowerCase() === 'off') return '';
+    return v || 'openai/gpt-oss-20b';
+  })(),
   // How hard gpt-oss thinks before answering: low (fastest), medium (smarter, ~1 s slower).
   chatReasoning: ['low', 'medium', 'high'].includes(env.CHAT_REASONING?.trim().toLowerCase())
     ? env.CHAT_REASONING.trim().toLowerCase()
