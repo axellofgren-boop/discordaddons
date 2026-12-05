@@ -4,7 +4,12 @@ import { config } from './config.js';
 
 const BASE = 'https://api.groq.com/openai/v1';
 
-export class OutOfFreeQuotaError extends Error {}
+export class OutOfFreeQuotaError extends Error {
+  constructor(message, retryAfterSeconds) {
+    super(message);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
 
 async function groqFetch(path, init) {
   const res = await fetch(`${BASE}${path}`, {
@@ -15,6 +20,7 @@ async function groqFetch(path, init) {
     const wait = res.headers.get('retry-after');
     throw new OutOfFreeQuotaError(
       `Groq free limit reached${wait ? ` (try again in ${wait} s)` : ''}`,
+      Number(wait) || 0,
     );
   }
   if (!res.ok) {

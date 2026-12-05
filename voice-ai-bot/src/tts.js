@@ -14,8 +14,8 @@ import path from 'node:path';
 import { config } from './config.js';
 import { joinWavs } from './audio.js';
 import { splitForSpeech, stripVocalTags } from './conversation.js';
-import { synthesize } from './groq.js';
-import { kokoroInstalled, speakKokoro } from './kokoro.js';
+import { OutOfFreeQuotaError, synthesize } from './groq.js';
+import { kokoroInstalled, streamKokoro } from './kokoro.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const VOICES_DIR = path.join(here, '..', 'voices');
@@ -141,9 +141,19 @@ export function voiceOrder() {
   );
 }
 
+let groqVoiceRestsUntil = 0; // after "free limit reached", don't ask again until then
+
 const engines = {
-  groq: (text) => speakGroq(text), // acts out [tone] directions
-  kokoro: (text) => speakKokoro(stripVocalTags(text)),
+  groq: (text) => {
+    if (Date.now() < groqVoiceRestsUntil) throw new Error('Groq voice limit reached');
+    return speakGroq(text).catch((err) => {
+      if (err instanceof OutOfFreeQuotaError) {
+        groqVoiceRestsUntil = Date.now() + Math.max(60, err.retryAfterSeconds) * 1000;
+      }
+      throw err;
+    });
+  }, // acts out [tone] directions
+  kokoro: (text) => streamKokoro(stripVocalTags(text)),
   edge: (text) => streamEdge(stripVocalTags(text)),
   piper: (text) => speakPiper(stripVocalTags(text)),
 };

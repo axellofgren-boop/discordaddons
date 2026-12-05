@@ -5,10 +5,18 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { config } from './config.js';
+import { streamingWavHeader, wavChunk } from './audio.js';
+import { splitForSpeech } from './conversation.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const KOKORO_MODEL = path.join(root, 'voices', 'kokoro-v1.0.int8.onnx');
+const MODEL_FILES = {
+  fp32: 'kokoro-v1.0.onnx',
+  fp16: 'kokoro-v1.0.fp16.onnx',
+  int8: 'kokoro-v1.0.int8.onnx',
+};
+export const KOKORO_MODEL = path.join(root, 'voices', MODEL_FILES[config.kokoroModel]);
 export const KOKORO_VOICES = path.join(root, 'voices', 'voices-v1.0.bin');
 const SERVER = path.join(root, 'scripts', 'kokoro_server.py');
 
@@ -67,12 +75,37 @@ export function speakKokoro(text) {
       // Something is stuck: restart the helper next time.
       h.child.kill('SIGKILL');
       reject(new Error('Kokoro took too long'));
-    }, 30_000);
+    }, 60_000);
     h.waiting.push({ resolve, reject, timer });
     h.child.stdin.write(
       JSON.stringify({ text, voice: config.kokoroVoice, speed: config.kokoroSpeed }) + '\n',
     );
   });
+}
+
+/**
+ * Speaks sentence by sentence and returns a stream as soon as the first one is
+ * ready, so Bosse starts talking while the rest is still being made.
+ */
+export async function streamKokoro(text) {
+  const pieces = splitForSpeech(text, 100);
+  const jobs = pieces.map((piece) => speakKokoro(piece)); // queued in order at once
+  jobs.slice(1).forEach((job) => job.catch(() => {})); // handled below
+  const first = await jobs[0]; // if this fails, the next voice takes over
+  const out = new PassThrough();
+  out.write(streamingWavHeader(wavChunk(first, 'fmt ')));
+  out.write(wavChunk(first, 'data'));
+  (async () => {
+    for (const job of jobs.slice(1)) {
+      try {
+        out.write(wavChunk(await job, 'data'));
+      } catch {
+        break; // say what we have
+      }
+    }
+    out.end();
+  })();
+  return out;
 }
 
 export function stopKokoro() {
