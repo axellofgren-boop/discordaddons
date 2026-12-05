@@ -65,7 +65,7 @@ All in `.env`; restart the bot after changing them.
 | `GROQ_VOICE` | `troy` | Orpheus voice: `troy`, `austin`, `daniel`, `autumn`, `diana`, `hannah` |
 | `EDGE_VOICE` | from `LANGUAGE` | Swedish: `sv-SE-MattiasNeural` or `sv-SE-SofieNeural` |
 | `EDGE_RATE` | `+0%` | Speaking speed, like `+10%` |
-| `PIPER_VOICE` | `en_US-lessac-medium` | Backup local voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
+| `PIPER_VOICE` | `en_US-ryan-high` | Last backup voice, made inside the Codespace. Men: `en_US-ryan-high`, `en_US-joe-medium`. Women: `en_US-lessac-medium`. Swedish: `sv_SE-nst-medium`. Run `npm run voices` after changing |
 | `HISTORY_LINES` | `30` | How many recent lines the bot sees word for word |
 | `MEMORY` | `on` | `on`: older lines become short notes, so he remembers the whole call for callbacks. Forgotten on `/leave` |
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
