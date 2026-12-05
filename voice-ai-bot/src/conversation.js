@@ -209,7 +209,7 @@ export function systemPrompt({
       ? `- People speak ${languageName(language)}; reply in ${languageName(language)}.`
       : `- People speak ${languageName(language)} to you. You understand it perfectly, but you ` +
         `always answer in ${languageName(replyLanguage)}, never in ${languageName(language)}.`,
-    'Roasting and banter are part of the fun, but never be truly hateful.',
+    'Roasting and banter are part of the fun.',
     friends &&
       `\nWhat you know about the regulars in this call (use it for jokes and callbacks, ` +
         `now and then, not all at once; the names may be spelled differently in the call):\n${friends}`,
