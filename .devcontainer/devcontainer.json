@@ -8,6 +8,9 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "24" },
     "ghcr.io/devcontainers/features/python:1": { "version": "3.12" }
   },
+  // Port 8787 serves the /eyes page that lets the bot watch a shared screen.
+  "forwardPorts": [8787],
+  "portsAttributes": { "8787": { "label": "Bot eyes (/eyes)", "onAutoForward": "silent" } },
   "postCreateCommand": "sh voice-ai-bot/scripts/setup.sh",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
   "customizations": {

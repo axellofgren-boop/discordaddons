@@ -66,6 +66,14 @@ export const config = {
   chatTemperature: clampNumber(env.CHAT_TEMPERATURE, 0, 1.5, 0.6),
   // Let the bot search the web for news, weather and other current things (gpt-oss only).
   webSearch: (env.WEB_SEARCH ?? 'on').trim().toLowerCase() !== 'off',
+  // "Eyes": a web page that sends snapshots of a shared screen, so the bot can
+  // comment on a live stream. Snapshots stay in memory only.
+  eyes: (env.EYES ?? 'on').trim().toLowerCase() !== 'off',
+  eyesPort: Number(env.EYES_PORT) || 8787,
+  // Seconds between snapshots, and how old the last one may be to still count.
+  eyesEverySeconds: clampNumber(env.EYES_EVERY_SECONDS, 3, 60, 10),
+  eyesFreshSeconds: 45,
+  visionModel: env.GROQ_VISION_MODEL?.trim() || 'qwen/qwen3.8-27b',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
   // Notice when people sing (held notes) and tell the bot, so it can react to it.
   singDetect: (env.SING_DETECT ?? 'on').trim().toLowerCase() !== 'off',

@@ -10,6 +10,7 @@ import { warmUpKokoro } from './kokoro.js';
 import { config, missingSecrets } from './config.js';
 import { voiceInstalled, voiceOrder } from './tts.js';
 import { VoiceSession } from './voice-session.js';
+import { eyesLink, startEyes } from './eyes.js';
 
 const missing = missingSecrets();
 if (missing.length) {
@@ -34,6 +35,13 @@ const commands = [
   new SlashCommandBuilder()
     .setName('ignore-me')
     .setDescription(`Stop (or start again) ${config.botName} listening to your voice`),
+  ...(config.eyes
+    ? [
+        new SlashCommandBuilder()
+          .setName('eyes')
+          .setDescription(`Get the link that lets ${config.botName} watch a screen or stream`),
+      ]
+    : []),
 ].map((c) => c.toJSON());
 
 // Guilds: see servers and channels. GuildVoiceStates: see who is in which voice channel.
@@ -47,6 +55,7 @@ const sessions = new Map(); // guild id -> VoiceSession
 client.once(Events.ClientReady, async (c) => {
   if (voiceOrder().includes('kokoro')) warmUpKokoro(); // load the local voice now, not mid-call
   console.log(`Logged in as ${c.user.tag}`);
+  startEyes();
   // Register /join and /leave on every server the bot is in.
   // Server-level commands show up instantly (global ones can take an hour).
   for (const guild of c.guilds.cache.values()) {
@@ -96,6 +105,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
         `turned into text, then discarded. ${transcript} ${how} ` +
         `Use /ignore-me if you don't want me to hear you, or /leave to stop me.`,
     );
+  }
+
+  if (interaction.commandName === 'eyes') {
+    return interaction.reply({
+      content:
+        `Open this link in your browser (Chrome or Edge), press **Start sharing** and pick the ` +
+        `window I should watch, for example Discord while you watch someone's stream:\n${eyesLink()}\n` +
+        `Keep the link to yourself: anyone with it can show me their screen. I only keep the ` +
+        `latest snapshot, in memory, and only look at it when someone says my name.`,
+      flags: MessageFlags.Ephemeral,
+    });
   }
 
   if (interaction.commandName === 'tyst') {

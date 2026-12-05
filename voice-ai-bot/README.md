@@ -76,9 +76,25 @@ All in `.env`; restart the bot after changing them.
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
 | `GROQ_CHAT_MODEL` | `openai/gpt-oss-20b` | Which free Groq model writes the replies (`npm run doctor` lists the ones your key can use) |
 | `GROQ_BACKUP_CHAT_MODEL` | `openai/gpt-oss-20b` | Thinks with this model while the main one is out of free quota. `off` to turn off |
+| `EYES` | `on` | `/eyes` gives a link that lets the bot watch a screen you pick (see below) |
+| `EYES_EVERY_SECONDS` | `10` | How often the eyes page sends a snapshot |
+| `GROQ_VISION_MODEL` | `qwen/qwen3.8-27b` | Free Groq model that looks at the snapshots |
 | `CHAT_REASONING` | `medium` | How long he thinks first: `low` is fastest, `high` slowest and most careful |
 | `CHAT_TEMPERATURE` | `0.6` | How wild his wording is (0 to 1). Lower if he talks nonsense, higher if he gets boring |
 | `WEB_SEARCH` | `on` | Lets Bosse look up current things (news, weather) online. Turns itself off if your Groq key can't use it |
+
+## Let the bot watch a stream (/eyes)
+
+Discord doesn't let bots watch Go Live streams, so the bot has its own little page instead:
+
+1. Start the bot, then type `/eyes` in Discord. Only you see the reply, with a link.
+2. Open the link in Chrome or Edge, type your name and press **Start sharing**.
+3. Pick the window to watch. To watch a friend's stream, open their stream in Discord and pick your Discord window.
+4. Ask the bot about it, e.g. "John, what do you think of this play?"
+
+The page sends a small snapshot every 10 seconds. The bot keeps only the latest one, in memory, and only sends it to Groq's image model when someone says its name. Press **Stop sharing** or close the tab to stop.
+
+In Codespaces the link only works for you (you're signed in to GitHub). To let a friend use it, open the **Ports** tab, right-click port 8787 and choose **Port Visibility > Public**; anyone with the link can then show the bot their screen.
 
 ## How it works
 
