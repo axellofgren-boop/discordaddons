@@ -1,0 +1,22 @@
+{
+  // GitHub Codespaces setup for the AI voice-chat bot.
+  // Opening a Codespace with this config installs Node.js 24, Python, FFmpeg,
+  // the Piper voice engine and the bot's packages, then downloads the voice.
+  "name": "AI voice-chat bot",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" }
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y ffmpeg && pip install --user piper-tts && cd voice-ai-bot && npm install && npm run voices && cp -n .env.example .env",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "customizations": {
+    "codespaces": { "openFiles": ["voice-ai-bot/README.md", "voice-ai-bot/.env"] }
+  },
+  // Secrets can be stored once in GitHub (Settings > Codespaces > Secrets)
+  // instead of typing them into .env every time.
+  "secrets": {
+    "DISCORD_TOKEN": { "description": "Your bot's token from the Discord Developer Portal" },
+    "GROQ_API_KEY": { "description": "Your free API key from console.groq.com/keys" }
+  }
+}
