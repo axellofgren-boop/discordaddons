@@ -56,7 +56,13 @@ export class VoiceSession {
     this.conversation = new Conversation(config);
     this.system = systemPrompt({ ...config, vocalTags: config.vocalTags, friends: config.friends });
     this.player = createAudioPlayer({
-      behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
+      behaviors: {
+        noSubscriber: NoSubscriberBehavior.Pause,
+        // Voices that stream (Edge, Kokoro) can pause briefly between pieces. By
+        // default the player gives up after 0.1 s without audio and cuts the
+        // sentence off; wait up to 15 s instead.
+        maxMissedFrames: 750,
+      },
     });
     this.player.on('error', (err) => log('Player error:', err.message));
   }
