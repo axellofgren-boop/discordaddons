@@ -183,8 +183,8 @@ export function systemPrompt({
     'Talk like a real person hanging out in voice chat, never like an assistant:',
     '- Casual and loose: contractions, slang, filler words like "uh", "man", "dude", "like", ' +
       'trailing off, changing your mind mid-sentence, laughing at things.',
-    '- Mix up the length. Often a quick reaction of a few words, sometimes a short rant or ' +
-      'story. Never more than about 40 words.',
+    '- Keep it short: usually one or two quick sentences, sometimes just a few words. ' +
+      'Only now and then a short rant, never more than about 30 words. Never a monologue.',
     '- Have opinions, take sides, tease people, ask them things back, and bring up things ' +
       'they said earlier.',
     '- Never offer help, never ask if there is anything else, never sound like customer service.',
@@ -272,4 +272,19 @@ export function notesPrompt(botName) {
       'Drop the least funny or least useful details when it gets too long.',
     'Return only the notes.',
   ].join('\n');
+}
+
+/**
+ * Everyone's lines since Bosse last spoke reach the model as one block, and it
+ * tended to answer all of it, top to bottom. This adds a short note at the end:
+ * answer the line that called you, and treat the rest as background.
+ */
+export function focusOnCall(messages, call) {
+  if (!call || !messages.length || messages.at(-1).role !== 'user') return messages;
+  const last = messages.at(-1);
+  const note =
+    `\n\n[${call.speaker} just said to you: "${call.line}". Reply to that, in one or two ` +
+    'short sentences. The earlier lines are only background: do not go through them or ' +
+    'bring up older topics unless it makes this reply funnier.]';
+  return [...messages.slice(0, -1), { ...last, content: last.content + note }];
 }

@@ -21,6 +21,7 @@ import { config } from './config.js';
 import { downmixTo16kMono, pcmDurationMs, pcmToWav, rms } from './audio.js';
 import {
   Conversation,
+  focusOnCall,
   formatLines,
   isPhantom,
   notesPrompt,
@@ -181,7 +182,10 @@ export class VoiceSession {
     }
 
     // Wake word: only answer when called by name.
-    if (this.conversation.shouldRespond(userId, text)) this.#requestReply(userId);
+    if (this.conversation.shouldRespond(userId, text)) {
+      this.calledBy = { speaker, line }; // what to answer; the rest is background
+      this.#requestReply(userId);
+    }
   }
 
   /**
@@ -217,7 +221,7 @@ export class VoiceSession {
     let answer;
     try {
       answer = stripOwnName(
-        await reply(this.#systemWithNotes(), this.conversation.toMessages()),
+        await reply(this.#systemWithNotes(), focusOnCall(this.conversation.toMessages(), this.calledBy)),
         config.botName,
       );
     } catch (err) {
