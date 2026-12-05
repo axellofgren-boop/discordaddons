@@ -1,6 +1,13 @@
 // Reads settings from environment variables (or a .env file).
 // Every setting except the two secrets has a sensible default.
-import 'dotenv/config';
+import dotenv from 'dotenv';
+
+// Load .env. A variable that already exists but is empty (Codespaces can create
+// empty ones for secrets you skipped) is filled from .env instead of winning.
+const fromFile = dotenv.config({ quiet: true }).parsed ?? {};
+for (const [key, value] of Object.entries(fromFile)) {
+  if (!process.env[key]?.trim()) process.env[key] = value;
+}
 
 const env = process.env;
 
