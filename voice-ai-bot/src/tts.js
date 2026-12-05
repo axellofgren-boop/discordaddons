@@ -1,5 +1,12 @@
-// Turns the bot's reply into speech with Piper, a free voice that runs on the CPU.
-// Piper is a Python program; we start it, hand it the text, and get WAV audio back.
+// Turns the bot's reply into speech. Two free engines:
+//
+// - "edge" (default): Microsoft's neural voices, the same ones the Edge browser's
+//   read-aloud uses, through the edge-tts program. Natural-sounding and good at
+//   Swedish. Needs internet, and only the bot's reply text is sent (never your voices).
+//   It is an unofficial use of Edge's service, so it could stop working one day.
+// - "piper": runs fully inside the Codespace. More robotic, but always works.
+//
+// If edge fails, the bot falls back to Piper automatically (when a Piper voice is installed).
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,26 +20,66 @@ export function voicePath() {
   return path.join(VOICES_DIR, `${config.piperVoice}.onnx`);
 }
 
+/** True when the configured engine can be used (Piper needs its voice file). */
 export function voiceInstalled() {
-  return existsSync(voicePath());
+  return config.ttsEngine === 'edge' || existsSync(voicePath());
 }
 
-/** Text in, WAV bytes out. */
-export function speak(text) {
+/** Runs a program, optionally writes text to its input, and returns its output bytes. */
+function run(command, args, input) {
   return new Promise((resolve, reject) => {
-    const piper = spawn('python3', ['-m', 'piper', '-m', voicePath(), '-f', '-'], {
-      stdio: ['pipe', 'pipe', 'pipe'],
+    const child = spawn(command, args, {
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     const chunks = [];
     let errors = '';
-    piper.stdout.on('data', (c) => chunks.push(c));
-    piper.stderr.on('data', (c) => (errors += c));
-    piper.on('error', reject);
-    piper.on('close', (code) => {
-      if (code === 0 && chunks.length) resolve(Buffer.concat(chunks));
-      else reject(new Error(`Piper failed (exit ${code}): ${errors.slice(-300)}`));
+    const timer = setTimeout(() => child.kill('SIGKILL'), 30_000);
+    child.stdout.on('data', (c) => chunks.push(c));
+    child.stderr.on('data', (c) => (errors += c));
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
     });
-    // Piper reads one line per sentence, so keep it on a single line.
-    piper.stdin.end(text.replace(/\s*\n+\s*/g, ' ') + '\n');
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0 && chunks.length) resolve(Buffer.concat(chunks));
+      else reject(new Error(`${command} failed (exit ${code}): ${errors.trim().slice(-300)}`));
+    });
+    if (input !== undefined) {
+      child.stdin.on('error', () => {}); // the program may exit before reading it all
+      child.stdin.end(input);
+    }
   });
+}
+
+function oneLine(text) {
+  return text.replace(/\s*\n+\s*/g, ' ').trim();
+}
+
+/** Microsoft Edge neural voice. Returns MP3 bytes. */
+export function speakEdge(text) {
+  return run('edge-tts', [
+    '--voice',
+    config.edgeVoice,
+    `--rate=${config.edgeRate}`,
+    '--text',
+    oneLine(text),
+  ]);
+}
+
+/** Piper, running locally. Returns WAV bytes. */
+export function speakPiper(text) {
+  return run('python3', ['-m', 'piper', '-m', voicePath(), '-f', '-'], oneLine(text) + '\n');
+}
+
+/** Text in, audio bytes out (MP3 or WAV; FFmpeg plays either). */
+export async function speak(text) {
+  if (config.ttsEngine !== 'edge') return speakPiper(text);
+  try {
+    return await speakEdge(text);
+  } catch (err) {
+    if (!existsSync(voicePath())) throw err;
+    console.log(`Edge voice failed (${err.message.slice(0, 120)}); using Piper instead`);
+    return speakPiper(text);
+  }
 }

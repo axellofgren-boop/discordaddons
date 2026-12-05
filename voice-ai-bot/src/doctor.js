@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process';
 import { generateDependencyReport } from '@discordjs/voice';
 import { config, missingSecrets } from './config.js';
-import { speak, voiceInstalled, voicePath } from './tts.js';
+import { existsSync } from 'node:fs';
+import { speakEdge, speakPiper, voicePath } from './tts.js';
 
 let ok = true;
 const pass = (msg) => console.log(`  OK    ${msg}`);
@@ -29,15 +30,22 @@ const missing = missingSecrets();
 if (missing.length) fail(`Missing in .env: ${missing.join(', ')}`);
 else pass('Discord token and Groq key are set');
 
-if (voiceInstalled()) {
-  pass(`Piper voice found: ${config.piperVoice}`);
+if (config.ttsEngine === 'edge') {
   try {
-    const wav = await speak('Testing, one, two, three.');
-    pass(`Piper speaks (made ${Math.round(wav.length / 1024)} KB of audio)`);
+    const mp3 = await speakEdge('Hej, nu testar vi rösten.');
+    pass(`Edge voice speaks: ${config.edgeVoice} (made ${Math.round(mp3.length / 1024)} KB of audio)`);
+  } catch (err) {
+    fail(`Edge voice failed: ${err.message} (install it with: pip install edge-tts)`);
+  }
+}
+if (existsSync(voicePath())) {
+  try {
+    await speakPiper('Testing, one, two, three.');
+    pass(`Piper speaks: ${config.piperVoice} (backup voice)`);
   } catch (err) {
     fail(`Piper could not speak: ${err.message}`);
   }
-} else {
+} else if (config.ttsEngine === 'piper') {
   fail(`Piper voice missing at ${voicePath()}; run: npm run voices`);
 }
 

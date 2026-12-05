@@ -40,6 +40,7 @@ export class VoiceSession {
     this.ignored = new Set(); // user ids who asked not to be listened to (/ignore-me)
     this.queue = Promise.resolve(); // replies happen one at a time, in order
     this.queued = 0;
+    this.hushCount = 0; // goes up on /tyst; replies started before that are dropped
     this.quotaWarned = false;
     this.conversation = new Conversation(config);
     this.system = systemPrompt(config);
@@ -147,6 +148,7 @@ export class VoiceSession {
   async #handle(userId, pcm) {
     if (this.stopped) return;
     const started = Date.now();
+    const hushAtStart = this.hushCount;
 
     // Step 3: shrink the audio and send it to Whisper (Groq) to get text back.
     const mono = downmixTo16kMono(pcm);
@@ -186,10 +188,17 @@ export class VoiceSession {
       await this.#post(`**${config.botName}:** ${answer}`);
     }
 
-    // Step 5: turn the reply into speech (Piper) and play it in the channel.
-    const wav = await speak(answer);
+    // Step 5: turn the reply into speech and play it in the channel.
+    const audio = await speak(answer);
+    if (this.hushCount !== hushAtStart) return; // someone used /tyst meanwhile
     log(`Reply ready in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-    await this.#play(wav);
+    await this.#play(audio);
+  }
+
+  /** /tyst: stop talking now and drop replies that are on their way. */
+  hush() {
+    this.hushCount++;
+    this.player.stop(true);
   }
 
   /** Toggle /ignore-me for a user. Returns true if they are now ignored. */
@@ -199,10 +208,10 @@ export class VoiceSession {
     return true;
   }
 
-  async #play(wav) {
+  async #play(audio) {
     if (this.stopped) return;
-    // FFmpeg (inside @discordjs/voice) converts the WAV into Opus for Discord.
-    const resource = createAudioResource(Readable.from(wav), {
+    // FFmpeg (inside @discordjs/voice) converts the MP3 or WAV into Opus for Discord.
+    const resource = createAudioResource(Readable.from(audio), {
       inputType: StreamType.Arbitrary,
     });
     this.player.play(resource);

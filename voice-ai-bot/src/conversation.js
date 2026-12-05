@@ -12,12 +12,40 @@ export function normalize(text) {
     .trim();
 }
 
-/** True when the bot's name appears as a whole word ("hey Nova, ..." but not "Novak"). */
-export function mentionsName(text, name) {
+/** How many single-letter edits turn a into b (Levenshtein distance). */
+export function editDistance(a, b) {
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const up = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = up;
+    }
+  }
+  return prev[b.length];
+}
+
+/**
+ * True when the bot's name appears as a word ("hej Bosse, ..." but not "Bossekällaren").
+ * Speech recognition often misspells names, so for names of 5+ letters one wrong,
+ * missing or extra letter still counts ("Bose", "Busse", "Bosseh").
+ * `aliases` are extra spellings to accept as well.
+ */
+export function mentionsName(text, name, aliases = []) {
   const words = normalize(text).split(' ');
-  const nameWords = normalize(name).split(' ');
-  for (let i = 0; i + nameWords.length <= words.length; i++) {
-    if (nameWords.every((w, j) => words[i + j] === w)) return true;
+  for (const candidate of [name, ...aliases]) {
+    const nameWords = normalize(candidate).split(' ').filter(Boolean);
+    if (!nameWords.length) continue;
+    for (let i = 0; i + nameWords.length <= words.length; i++) {
+      const close = nameWords.every((w, j) => {
+        const heard = words[i + j];
+        if (heard === w) return true;
+        return w.length >= 5 && editDistance(heard, w) <= 1;
+      });
+      if (close) return true;
+    }
   }
   return false;
 }
@@ -45,8 +73,9 @@ export function isPhantom(text) {
 }
 
 export class Conversation {
-  constructor({ botName, wakeWord, followUpMs, historyLines }) {
+  constructor({ botName, botAliases = [], wakeWord, followUpMs, historyLines }) {
     this.botName = botName;
+    this.botAliases = botAliases;
     this.wakeWord = wakeWord;
     this.followUpMs = followUpMs;
     this.historyLines = historyLines;
@@ -57,7 +86,7 @@ export class Conversation {
   /** Should the bot answer this sentence? */
   shouldRespond(userId, text, now = Date.now()) {
     if (!this.wakeWord) return true;
-    if (mentionsName(text, this.botName)) return true;
+    if (mentionsName(text, this.botName, this.botAliases)) return true;
     if (this.followUpMs <= 0) return false;
     const last = this.lastAnswered.get(userId);
     return last !== undefined && now - last <= this.followUpMs;

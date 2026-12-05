@@ -16,7 +16,7 @@ if (missing.length) {
   process.exit(1);
 }
 if (!voiceInstalled()) {
-  console.error(`Piper voice not found at ${voicePath()}. Run: npm run voices`);
+  console.error(`Piper voice not found at ${voicePath()}. Run: npm run voices (or use TTS_ENGINE=edge)`);
   process.exit(1);
 }
 
@@ -27,6 +27,9 @@ const commands = [
   new SlashCommandBuilder()
     .setName('leave')
     .setDescription(`Make ${config.botName} leave the voice channel`),
+  new SlashCommandBuilder()
+    .setName('tyst')
+    .setDescription(`Make ${config.botName} stop talking right now`),
   new SlashCommandBuilder()
     .setName('ignore-me')
     .setDescription(`Stop (or start again) ${config.botName} listening to your voice`),
@@ -91,6 +94,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
         `turned into text, then discarded. ${transcript} ${how} ` +
         `Use /ignore-me if you don't want me to hear you, or /leave to stop me.`,
     );
+  }
+
+  if (interaction.commandName === 'tyst') {
+    const session = sessions.get(guild.id);
+    session?.hush();
+    return interaction.reply({
+      content: session ? 'Okej, okej. Jag håller tyst.' : "I'm not in a voice channel.",
+      flags: MessageFlags.Ephemeral,
+    });
   }
 
   if (interaction.commandName === 'ignore-me') {

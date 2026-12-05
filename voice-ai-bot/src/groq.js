@@ -32,6 +32,8 @@ export async function transcribe(wav) {
   form.append('language', config.language);
   form.append('response_format', 'json');
   form.append('temperature', '0');
+  // A hint that this name comes up, so Whisper spells it right more often.
+  form.append('prompt', `${config.botName}.`);
   const data = await groqFetch('/audio/transcriptions', { method: 'POST', body: form });
   return (data.text ?? '').trim();
 }
