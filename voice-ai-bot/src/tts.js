@@ -130,10 +130,10 @@ function noteFailure(engine, err, next) {
 
 /**
  * The voices to try, best first: the one in TTS_ENGINE, then the backups
- * Kokoro, Edge and Piper (each only if it is set up).
+ * Edge (fast), Kokoro and Piper (each only if it is set up).
  */
 export function voiceOrder() {
-  const backups = ['kokoro', 'edge', 'piper'].filter((e) => e !== config.ttsEngine);
+  const backups = ['edge', 'kokoro', 'piper'].filter((e) => e !== config.ttsEngine);
   return [config.ttsEngine, ...backups].filter(
     (e) =>
       (e !== 'kokoro' || (kokoroInstalled() && config.replyLanguage.startsWith('en'))) &&

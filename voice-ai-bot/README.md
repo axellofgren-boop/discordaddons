@@ -61,7 +61,7 @@ All in `.env`; restart the bot after changing them.
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
 | `REPLY_LANGUAGE` | same as `LANGUAGE` | Language the bot answers in. `LANGUAGE=sv` + `REPLY_LANGUAGE=en`: understands Swedish, answers in English |
 | `BOT_ALIASES` | empty | Extra spellings of the name to accept, comma-separated. Names of 5+ letters already accept one wrong letter |
-| `TTS_ENGINE` | `edge` | `groq`: Orpheus, most human-sounding, English only, ~100 replies a day free, then the backups take over (Kokoro, Edge, Piper). `kokoro`: local natural English voice, no limits. `edge`: natural Microsoft voices. `piper`: local, more robotic |
+| `TTS_ENGINE` | `edge` | `groq`: Orpheus, most human-sounding, English only, ~100 replies a day free, then the backups take over (Edge, Kokoro, Piper). `kokoro`: local natural English voice, no limits. `edge`: natural Microsoft voices. `piper`: local, more robotic |
 | `KOKORO_VOICE` | `am_michael` | Local English voice, first backup after `TTS_ENGINE`: `am_michael`, `am_adam`, `am_fenrir`, `am_puck`, `af_heart`, `af_bella` |
 | `KOKORO_SPEED` | `1.0` | Kokoro speaking speed |
 | `KOKORO_MODEL` | `fp32` | Kokoro model size: `fp32`, `fp16` or `int8`. Run `npm run voices` after changing |
