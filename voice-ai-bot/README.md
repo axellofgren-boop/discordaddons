@@ -59,6 +59,7 @@ All in `.env`; restart the bot after changing them.
 | `FOLLOW_UP_SECONDS` | `0` | Seconds after an answer during which that person can reply without the name. `0`: the name is always needed |
 | `PERSONA` | cheerful, loves puns | Its personality, in plain words |
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
+| `REPLY_LANGUAGE` | same as `LANGUAGE` | Language the bot answers in. `LANGUAGE=sv` + `REPLY_LANGUAGE=en`: understands Swedish, answers in English |
 | `BOT_ALIASES` | empty | Extra spellings of the name to accept, comma-separated. Names of 5+ letters already accept one wrong letter |
 | `TTS_ENGINE` | `edge` | `edge`: natural Microsoft voices (needs internet). `piper`: local, more robotic |
 | `EDGE_VOICE` | from `LANGUAGE` | Swedish: `sv-SE-MattiasNeural` or `sv-SE-SofieNeural` |
