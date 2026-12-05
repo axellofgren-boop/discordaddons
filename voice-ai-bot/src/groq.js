@@ -48,7 +48,7 @@ export async function transcribe(wav) {
 // short or off, and leave room in the token budget for it.
 function thinkingOptions(model) {
   if (model.startsWith('openai/gpt-oss')) {
-    return { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 1024 };
+    return { reasoning_effort: config.chatReasoning, include_reasoning: false, max_completion_tokens: 2048 };
   }
   if (model.startsWith('qwen/')) {
     return { reasoning_effort: 'none', max_completion_tokens: 300 };
@@ -57,17 +57,41 @@ function thinkingOptions(model) {
 }
 
 /** Chat history in, the bot's reply out. */
-export async function reply(system, messages, { temperature = 0.9 } = {}) {
-  const data = await groqFetch('/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: config.chatModel,
-      messages: [{ role: 'system', content: system }, ...messages],
-      ...thinkingOptions(config.chatModel),
-      temperature,
-    }),
-  });
+/** Can this model search the web? Turned off for good if Groq says no. */
+let searchAllowed = true;
+export function webSearchActive() {
+  return config.webSearch && searchAllowed && config.chatModel.startsWith('openai/gpt-oss');
+}
+
+export async function reply(system, messages, { temperature = 0.9, search = false } = {}) {
+  const useSearch = search && webSearchActive();
+  const body = {
+    model: config.chatModel,
+    messages: [{ role: 'system', content: system }, ...messages],
+    ...thinkingOptions(config.chatModel),
+    temperature,
+    ...(useSearch ? { tools: [{ type: 'browser_search' }], tool_choice: 'auto' } : {}),
+  };
+  let data;
+  try {
+    data = await groqFetch('/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    // If Groq won't do web search on this key, carry on without it.
+    if (!useSearch || err instanceof OutOfFreeQuotaError || !/\b4\d\d\b/.test(err.message)) throw err;
+    searchAllowed = false;
+    console.log(`Web search isn't available (${err.message.slice(0, 160)}); answering without it`);
+    delete body.tools;
+    delete body.tool_choice;
+    data = await groqFetch('/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
   const text = data.choices?.[0]?.message?.content ?? '';
   // Some models think out loud inside <think> tags; never read that aloud.
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();

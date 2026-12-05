@@ -30,7 +30,7 @@ import {
   systemPrompt,
 } from './conversation.js';
 import { detectSinging, hasMusicNotes, stripMusicNotes } from './singing.js';
-import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
+import { transcribe, reply, OutOfFreeQuotaError, webSearchActive } from './groq.js';
 import { lastVoice, speak } from './tts.js';
 
 const secs = (since) => `${((Date.now() - since) / 1000).toFixed(1)} s`;
@@ -56,7 +56,12 @@ export class VoiceSession {
     this.hushCount = 0; // goes up on /tyst; replies started before that are dropped
     this.quotaWarned = false;
     this.conversation = new Conversation(config);
-    this.system = systemPrompt({ ...config, vocalTags: config.vocalTags, friends: config.friends });
+    this.system = systemPrompt({
+      ...config,
+      vocalTags: config.vocalTags,
+      friends: config.friends,
+      webSearch: webSearchActive(),
+    });
     this.player = createAudioPlayer({
       behaviors: {
         noSubscriber: NoSubscriberBehavior.Pause,
@@ -221,7 +226,7 @@ export class VoiceSession {
     let answer;
     try {
       answer = stripOwnName(
-        await reply(this.#systemWithNotes(), focusOnCall(this.conversation.toMessages(), this.calledBy)),
+        await reply(this.#systemWithNotes(), focusOnCall(this.conversation.toMessages(), this.calledBy), { search: true }),
         config.botName,
       );
     } catch (err) {

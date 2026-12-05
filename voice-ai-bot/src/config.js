@@ -53,6 +53,10 @@ export const config = {
   edgeRate: env.EDGE_RATE?.trim() || '+0%',
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-ryan-high',
   chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
+  // How hard gpt-oss thinks before answering: low (fastest), medium (smarter, ~1 s slower).
+  chatReasoning: env.CHAT_REASONING?.trim() === 'medium' ? 'medium' : 'low',
+  // Let the bot search the web for news, weather and other current things (gpt-oss only).
+  webSearch: (env.WEB_SEARCH ?? 'on').trim().toLowerCase() !== 'off',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
   // Notice when people sing (held notes) and tell the bot, so it can react to it.
   singDetect: (env.SING_DETECT ?? 'on').trim().toLowerCase() !== 'off',
