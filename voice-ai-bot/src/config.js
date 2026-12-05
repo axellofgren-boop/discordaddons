@@ -64,7 +64,10 @@ export const config = {
   // many seconds. 0 (the default) = the name is needed every time.
   followUpMs: (Number(env.FOLLOW_UP_SECONDS) || 0) * 1000,
   // How many recent lines of conversation the bot remembers.
-  historyLines: 16,
+  // How many recent lines the bot sees word for word. Older lines are squeezed into
+  // short notes (MEMORY=on), so he still remembers the whole call.
+  historyLines: Math.max(6, Number(env.HISTORY_LINES) || 30),
+  memory: (env.MEMORY ?? 'on').trim().toLowerCase() !== 'off',
 };
 
 function defaultEdgeVoice(language) {

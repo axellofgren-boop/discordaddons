@@ -80,6 +80,8 @@ export class Conversation {
     this.followUpMs = followUpMs;
     this.historyLines = historyLines;
     this.lines = []; // { role: 'user' | 'assistant', speaker, text }
+    this.forgotten = []; // older lines waiting to be squeezed into the notes
+    this.notes = ''; // short summary of everything older than the recent lines
     this.lastAnswered = new Map(); // userId -> time the bot last answered them
   }
 
@@ -118,15 +120,26 @@ export class Conversation {
     return messages;
   }
 
+  /** Hands over the lines that fell out of the recent history (and forgets them). */
+  takeForgotten() {
+    const lines = this.forgotten;
+    this.forgotten = [];
+    return lines;
+  }
+
   clear() {
     this.lines = [];
+    this.forgotten = [];
+    this.notes = '';
     this.lastAnswered.clear();
   }
 
   #push(line) {
     this.lines.push(line);
     if (this.lines.length > this.historyLines) {
-      this.lines.splice(0, this.lines.length - this.historyLines);
+      const dropped = this.lines.splice(0, this.lines.length - this.historyLines);
+      this.forgotten.push(...dropped);
+      this.forgotten.splice(0, this.forgotten.length - 200); // never pile up forever
     }
   }
 }
@@ -224,4 +237,24 @@ export function splitForSpeech(text, max = 200) {
   }
   push();
   return pieces;
+}
+
+/** Turns history lines into plain text, like "Julia: hi". */
+export function formatLines(lines) {
+  return lines.map((l) => `${l.speaker}: ${l.text}`).join('\n');
+}
+
+/** Instructions for keeping the bot's notes about the call up to date. */
+export function notesPrompt(botName) {
+  return [
+    `You keep ${botName}'s memory of a Discord voice call, so ${botName} can make callbacks and ` +
+      'running jokes later in the call.',
+    'You get the current notes and some older lines from the call (from speech recognition, so ' +
+      'expect mistakes). Return updated notes.',
+    `Keep what is useful for comedy: facts about each person, things they claimed or admitted, ` +
+      `plans, embarrassing moments, arguments, running jokes, and what ${botName} said about himself.`,
+    'Write short plain sentences in English, grouped by person where possible. At most 180 words. ' +
+      'Drop the least funny or least useful details when it gets too long.',
+    'Return only the notes.',
+  ].join('\n');
 }
