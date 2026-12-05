@@ -75,7 +75,8 @@ All in `.env`; restart the bot after changing them.
 | `SING_DETECT` | `on` | Notices when someone sings or hums, so the bot can react to it |
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
 | `GROQ_CHAT_MODEL` | `openai/gpt-oss-20b` | Which free Groq model writes the replies (`npm run doctor` lists the ones your key can use) |
-| `CHAT_REASONING` | `low` | `medium` makes replies smarter but about 1 s slower |
+| `CHAT_REASONING` | `medium` | How long he thinks first: `low` is fastest, `high` slowest and most careful |
+| `CHAT_TEMPERATURE` | `0.6` | How wild his wording is (0 to 1). Lower if he talks nonsense, higher if he gets boring |
 | `WEB_SEARCH` | `on` | Lets Bosse look up current things (news, weather) online. Turns itself off if your Groq key can't use it |
 
 ## How it works

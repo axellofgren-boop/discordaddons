@@ -54,7 +54,10 @@ export const config = {
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-ryan-high',
   chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
   // How hard gpt-oss thinks before answering: low (fastest), medium (smarter, ~1 s slower).
-  chatReasoning: env.CHAT_REASONING?.trim() === 'medium' ? 'medium' : 'low',
+  chatReasoning: ['low', 'medium', 'high'].includes(env.CHAT_REASONING?.trim().toLowerCase())
+    ? env.CHAT_REASONING.trim().toLowerCase()
+    : 'medium',
+  chatTemperature: clampNumber(env.CHAT_TEMPERATURE, 0, 1.5, 0.6),
   // Let the bot search the web for news, weather and other current things (gpt-oss only).
   webSearch: (env.WEB_SEARCH ?? 'on').trim().toLowerCase() !== 'off',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
@@ -103,4 +106,9 @@ export function missingSecrets() {
   if (!config.discordToken) missing.push('DISCORD_TOKEN');
   if (!config.groqApiKey) missing.push('GROQ_API_KEY');
   return missing;
+}
+
+function clampNumber(value, min, max, fallback) {
+  const n = Number.parseFloat(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
