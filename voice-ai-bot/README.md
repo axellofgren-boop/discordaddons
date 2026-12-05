@@ -54,7 +54,8 @@ All in `.env`; restart the bot after changing them.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `BOT_NAME` | `Nova` | The name it answers to |
-| `WAKE_WORD` | `on` | `on`: answers only when you say its name (plus follow-ups within 20 seconds). `off`: answers everything |
+| `WAKE_WORD` | `on` | `on`: answers only when you say its name. `off`: answers everything |
+| `FOLLOW_UP_SECONDS` | `0` | Seconds after an answer during which that person can reply without the name. `0`: the name is always needed |
 | `PERSONA` | cheerful, loves puns | Its personality, in plain words |
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
 | `PIPER_VOICE` | `en_US-lessac-medium` | The voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
@@ -68,7 +69,7 @@ Every reply goes round the same loop. The code for each step is in `src/`:
 1. **Listen** (`voice-session.js`): when someone starts talking, Discord tells the bot who it is. The bot subscribes to that person's audio, which arrives as small compressed Opus packets. Discord voice is end-to-end encrypted, and the `@discordjs/voice` library decrypts it. When the person has been quiet for 0.9 seconds, that's the end of their sentence.
 2. **Prepare the audio** (`audio.js`): the Opus packets are decoded to raw sound, then shrunk from Discord's 48,000 samples per second in stereo to 16,000 in mono, which is all speech recognition needs. Very short or silent clips are skipped.
 3. **Transcribe** (`groq.js`): the clip is sent to Whisper on Groq, which sends back the words as text.
-4. **Decide** (`conversation.js`): if the sentence contains the bot's name (or follows up on its last answer), it replies. The last 16 lines of conversation are kept in memory, labeled with who said them, so replies make sense.
+4. **Decide** (`conversation.js`): if the sentence contains the bot's name, it replies. The last 16 lines of conversation are kept in memory, labeled with who said them, so replies make sense.
 5. **Think** (`groq.js`): the conversation and a short "you are Nova, keep it brief" instruction go to a Groq chat model, which writes a one-to-three-sentence reply.
 6. **Speak** (`tts.js`): Piper turns the reply into a WAV file, and FFmpeg converts it to Opus so the bot can play it in the channel.
 
