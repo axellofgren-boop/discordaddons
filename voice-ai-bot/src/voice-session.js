@@ -19,7 +19,15 @@ import {
 import { collectSpeech } from './opus-collector.js';
 import { config } from './config.js';
 import { downmixTo16kMono, pcmDurationMs, pcmToWav, rms } from './audio.js';
-import { Conversation, isPhantom, stripOwnName, stripVocalTags, systemPrompt } from './conversation.js';
+import {
+  Conversation,
+  formatLines,
+  isPhantom,
+  notesPrompt,
+  stripOwnName,
+  stripVocalTags,
+  systemPrompt,
+} from './conversation.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
 import { speak } from './tts.js';
 
@@ -193,7 +201,7 @@ export class VoiceSession {
     let answer;
     try {
       answer = stripOwnName(
-        await reply(this.system, this.conversation.toMessages()),
+        await reply(this.#systemWithNotes(), this.conversation.toMessages()),
         config.botName,
       );
     } catch (err) {
@@ -201,6 +209,7 @@ export class VoiceSession {
     }
     if (!answer || this.hushCount !== hushAtStart) return;
     this.conversation.addBot(answer, userId);
+    this.#updateNotes(); // in the background, never delays the reply
     const thinkTime = secs(t1);
     if (config.transcript) {
       const said = stripVocalTags(answer);
@@ -216,6 +225,44 @@ export class VoiceSession {
     }
     log(`Reply ready: thinking ${thinkTime}, voice starts after ${secs(t2)}`);
     await this.#play(audio);
+  }
+
+  #systemWithNotes() {
+    const notes = this.conversation.notes;
+    if (!notes) return this.system;
+    return `${this.system}\n\nWhat you remember from earlier in this call (use it for callbacks ` +
+      `and running jokes, now and then):\n${notes}`;
+  }
+
+  /**
+   * Memory for the whole call: once enough lines have fallen out of the recent
+   * history, the chat model squeezes them into short notes. Kept in memory only;
+   * forgotten on /leave.
+   */
+  async #updateNotes() {
+    if (!config.memory || this.summarizing || this.conversation.forgotten.length < 12) return;
+    this.summarizing = true;
+    const lines = this.conversation.takeForgotten();
+    try {
+      const notes = await reply(
+        notesPrompt(config.botName),
+        [
+          {
+            role: 'user',
+            content:
+              `Current notes:\n${this.conversation.notes || '(none yet)'}\n\n` +
+              `Older lines from the call:\n${formatLines(lines)}`,
+          },
+        ],
+        { temperature: 0.3 },
+      );
+      if (!this.stopped && notes) this.conversation.notes = stripVocalTags(notes);
+    } catch (err) {
+      log('Could not update memory notes:', err.message);
+      if (!this.stopped) this.conversation.forgotten.unshift(...lines); // try again later
+    } finally {
+      this.summarizing = false;
+    }
   }
 
   /** /tyst: stop talking now and drop replies that are on their way. */

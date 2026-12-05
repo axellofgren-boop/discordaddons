@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Conversation, isPhantom, mentionsName, normalize } from '../src/conversation.js';
+import { Conversation, isPhantom, mentionsName, normalize, formatLines } from '../src/conversation.js';
 
 const opts = { botName: 'Nova', wakeWord: true, followUpMs: 20_000, historyLines: 4 };
 
@@ -89,4 +89,17 @@ test('system prompt: reply language can differ from the spoken one', async () =>
   assert.match(same, /reply in Swedish/);
   const mixed = systemPrompt({ botName: 'Bosse', persona: 'x', language: 'sv', replyLanguage: 'en' });
   assert.match(mixed, /always answer in English, never in Swedish/);
+});
+
+test('lines that fall out of the recent history are kept for the memory notes', () => {
+  const c = new Conversation({ botName: 'Bosse', wakeWord: true, followUpMs: 0, historyLines: 6 });
+  for (let i = 1; i <= 10; i++) c.addUser('Julia', `line ${i}`);
+  assert.equal(c.lines.length, 6);
+  const old = c.takeForgotten();
+  assert.deepEqual(old.map((l) => l.text), ['line 1', 'line 2', 'line 3', 'line 4']);
+  assert.equal(formatLines(old.slice(0, 1)), 'Julia: line 1');
+  assert.equal(c.takeForgotten().length, 0);
+  c.notes = 'Andreas owes Julia 100 kr.';
+  c.clear();
+  assert.equal(c.notes, '');
 });

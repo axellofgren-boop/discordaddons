@@ -51,7 +51,7 @@ function thinkingOptions(model) {
 }
 
 /** Chat history in, the bot's reply out. */
-export async function reply(system, messages) {
+export async function reply(system, messages, { temperature = 0.9 } = {}) {
   const data = await groqFetch('/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -59,7 +59,7 @@ export async function reply(system, messages) {
       model: config.chatModel,
       messages: [{ role: 'system', content: system }, ...messages],
       ...thinkingOptions(config.chatModel),
-      temperature: 0.9,
+      temperature,
     }),
   });
   const text = data.choices?.[0]?.message?.content ?? '';
