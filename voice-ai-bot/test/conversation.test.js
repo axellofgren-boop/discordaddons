@@ -67,6 +67,12 @@ test('stripOwnName removes a leading name label from replies', async () => {
   assert.equal(stripOwnName('Bosse, hej!', 'Bosse'), 'hej!');
   assert.equal(stripOwnName('Bosse: Bosse: Hej', 'Bosse'), 'Hej');
   assert.equal(stripOwnName('Jag heter Bosse!', 'Bosse'), 'Jag heter Bosse!');
+  assert.equal(stripOwnName('[sarcastic] Bosse: Oh great.', 'Bosse'), '[sarcastic] Oh great.');
+  assert.equal(stripOwnName('"Bosse: Oh great."', 'Bosse'), 'Oh great.');
+  assert.equal(stripOwnName('Bosse (laughing): No way.', 'Bosse'), 'No way.');
+  assert.equal(stripOwnName('**Bosse**: Hej!', 'Bosse'), 'Hej!');
+  assert.equal(stripOwnName('Bosse: Sure.\nJulia: haha\nBosse: Whatever.', 'Bosse'), 'Sure.');
+  assert.equal(stripOwnName('Line one.\nBosse: line two.', 'Bosse'), 'Line one.\nline two.');
 });
 
 test('fuzzy name: one wrong letter counts for names of 5+ letters', () => {
