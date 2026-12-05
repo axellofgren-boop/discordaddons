@@ -9,8 +9,8 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
   sudo apt-get update -y && sudo apt-get install -y ffmpeg
 fi
 
-echo "Installing the voice engines (Edge and Piper)..."
-python3 -m pip install --user --quiet piper-tts edge-tts
+echo "Installing the voice engines (Kokoro, Edge and Piper)..."
+python3 -m pip install --user --quiet piper-tts edge-tts kokoro-onnx soundfile
 
 echo "Installing the bot's packages..."
 npm install

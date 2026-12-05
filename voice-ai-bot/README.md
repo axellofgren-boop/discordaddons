@@ -61,7 +61,9 @@ All in `.env`; restart the bot after changing them.
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
 | `REPLY_LANGUAGE` | same as `LANGUAGE` | Language the bot answers in. `LANGUAGE=sv` + `REPLY_LANGUAGE=en`: understands Swedish, answers in English |
 | `BOT_ALIASES` | empty | Extra spellings of the name to accept, comma-separated. Names of 5+ letters already accept one wrong letter |
-| `TTS_ENGINE` | `edge` | `groq`: Orpheus, most human-sounding, English only, ~100 replies a day free, then Edge takes over. `edge`: natural Microsoft voices. `piper`: local, more robotic |
+| `TTS_ENGINE` | `edge` | `groq`: Orpheus, most human-sounding, English only, ~100 replies a day free, then the backups take over (Kokoro, Edge, Piper). `kokoro`: local natural English voice, no limits. `edge`: natural Microsoft voices. `piper`: local, more robotic |
+| `KOKORO_VOICE` | `am_michael` | Local English voice, first backup after `TTS_ENGINE`: `am_michael`, `am_adam`, `am_fenrir`, `am_puck`, `af_heart`, `af_bella` |
+| `KOKORO_SPEED` | `1.0` | Kokoro speaking speed |
 | `GROQ_VOICE` | `troy` | Orpheus voice: `troy`, `austin`, `daniel`, `autumn`, `diana`, `hannah` |
 | `EDGE_VOICE` | from `LANGUAGE` | Swedish: `sv-SE-MattiasNeural` or `sv-SE-SofieNeural` |
 | `EDGE_RATE` | `+0%` | Speaking speed, like `+10%` |

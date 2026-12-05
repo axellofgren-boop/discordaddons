@@ -13,7 +13,7 @@ const env = process.env;
 
 function ttsEngine(value) {
   const v = (value ?? 'edge').trim().toLowerCase();
-  return ['groq', 'piper'].includes(v) ? v : 'edge';
+  return ['groq', 'kokoro', 'piper'].includes(v) ? v : 'edge';
 }
 
 export const config = {
@@ -37,6 +37,10 @@ export const config = {
   // Orpheus voices: troy, austin, daniel (men); autumn, diana, hannah (women).
   groqVoice: env.GROQ_VOICE?.trim() || 'troy',
   groqTtsModel: env.GROQ_TTS_MODEL?.trim() || 'canopylabs/orpheus-v1-english',
+  // Kokoro voices (English): am_michael, am_adam, am_fenrir, am_puck, am_eric (men);
+  // af_heart, af_bella, af_nicole (women). Speed 1.0 = normal.
+  kokoroVoice: env.KOKORO_VOICE?.trim() || 'am_michael',
+  kokoroSpeed: Number(env.KOKORO_SPEED) || 1.0,
   // Let the bot add [sarcastic]-style tone directions (only the groq voice acts them out).
   get vocalTags() {
     return this.ttsEngine === 'groq';

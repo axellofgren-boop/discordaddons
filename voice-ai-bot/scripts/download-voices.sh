@@ -13,5 +13,15 @@ VOICE="${VOICE:-en_US-ryan-high}"
 mkdir -p voices
 echo "Downloading Piper voice: $VOICE"
 python3 -m piper.download_voices --download-dir voices "$VOICE"
+# Kokoro: a natural English voice that runs here, used as a backup (about 120 MB).
+KOKORO_URL=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+for FILE in kokoro-v1.0.int8.onnx voices-v1.0.bin; do
+  if [ ! -s "voices/$FILE" ]; then
+    echo "Downloading Kokoro: $FILE"
+    curl -fsSL -o "voices/$FILE.part" "$KOKORO_URL/$FILE" && mv "voices/$FILE.part" "voices/$FILE"
+  fi
+done
+python3 -c "import kokoro_onnx" 2>/dev/null || python3 -m pip install --user --quiet kokoro-onnx soundfile
+
 echo "Done. Voices in ./voices:"
 ls voices
