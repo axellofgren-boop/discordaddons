@@ -169,7 +169,14 @@ const LANGUAGE_NAMES = {
 };
 const languageName = (code) => LANGUAGE_NAMES[code] ?? code;
 
-export function systemPrompt({ botName, persona, language, replyLanguage = language, vocalTags = false }) {
+export function systemPrompt({
+  botName,
+  persona,
+  language,
+  replyLanguage = language,
+  vocalTags = false,
+  friends = '',
+}) {
   return [
     `You are ${botName}, an AI friend hanging out in a Discord voice call with a group of friends.`,
     persona,
@@ -203,7 +210,12 @@ export function systemPrompt({ botName, persona, language, replyLanguage = langu
       : `- People speak ${languageName(language)} to you. You understand it perfectly, but you ` +
         `always answer in ${languageName(replyLanguage)}, never in ${languageName(language)}.`,
     'Roasting and banter are part of the fun, but never be truly hateful.',
-  ].join('\n');
+    friends &&
+      `\nWhat you know about the regulars in this call (use it for jokes and callbacks, ` +
+        `now and then, not all at once; the names may be spelled differently in the call):\n${friends}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** Removes [tone directions] for voices and text chat that can't use them. */

@@ -105,6 +105,11 @@ if (config.groqApiKey) {
   }
 }
 
+console.log(
+  config.friends
+    ? `\nFRIENDS is set: Bosse knows ${config.friends.length} characters of facts about you`
+    : '\nFRIENDS is empty (optional): add fun facts about your group to .env',
+);
 console.log(`\nVoices, in the order Bosse tries them: ${voiceOrder().join(' -> ')}`);
 console.log('\nDiscord voice libraries:');
 console.log(generateDependencyReport());

@@ -35,3 +35,9 @@ test('the prompt only invites tone directions for the groq voice', () => {
   assert.match(systemPrompt({ ...base, vocalTags: true }), /\[sarcastic\]/);
   assert.doesNotMatch(systemPrompt(base), /\[sarcastic\]/);
 });
+
+test('fun facts about the friends are added to the prompt', () => {
+  const base = { botName: 'Bosse', persona: 'Rude.', language: 'sv', replyLanguage: 'en' };
+  assert.match(systemPrompt({ ...base, friends: 'Andreas: always late.' }), /regulars in this call[\s\S]*always late/);
+  assert.doesNotMatch(systemPrompt(base), /regulars/);
+});
