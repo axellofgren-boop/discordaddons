@@ -41,6 +41,9 @@ export const config = {
   // af_heart, af_bella, af_nicole (women). Speed 1.0 = normal.
   kokoroVoice: env.KOKORO_VOICE?.trim() || 'am_michael',
   kokoroSpeed: Number(env.KOKORO_SPEED) || 1.0,
+  // Kokoro model size: fp32 (safest speed on any processor), fp16, or int8
+  // (smallest, but very slow on processors without special int8 support).
+  kokoroModel: ['fp16', 'int8'].includes(env.KOKORO_MODEL?.trim()) ? env.KOKORO_MODEL.trim() : 'fp32',
   // Let the bot add [sarcastic]-style tone directions (only the groq voice acts them out).
   get vocalTags() {
     return this.ttsEngine === 'groq';

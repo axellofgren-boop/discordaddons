@@ -64,6 +64,7 @@ All in `.env`; restart the bot after changing them.
 | `TTS_ENGINE` | `edge` | `groq`: Orpheus, most human-sounding, English only, ~100 replies a day free, then the backups take over (Kokoro, Edge, Piper). `kokoro`: local natural English voice, no limits. `edge`: natural Microsoft voices. `piper`: local, more robotic |
 | `KOKORO_VOICE` | `am_michael` | Local English voice, first backup after `TTS_ENGINE`: `am_michael`, `am_adam`, `am_fenrir`, `am_puck`, `af_heart`, `af_bella` |
 | `KOKORO_SPEED` | `1.0` | Kokoro speaking speed |
+| `KOKORO_MODEL` | `fp32` | Kokoro model size: `fp32`, `fp16` or `int8`. Run `npm run voices` after changing |
 | `GROQ_VOICE` | `troy` | Orpheus voice: `troy`, `austin`, `daniel`, `autumn`, `diana`, `hannah` |
 | `EDGE_VOICE` | from `LANGUAGE` | Swedish: `sv-SE-MattiasNeural` or `sv-SE-SofieNeural` |
 | `EDGE_RATE` | `+0%` | Speaking speed, like `+10%` |

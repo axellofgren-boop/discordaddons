@@ -69,7 +69,7 @@ export function rms(pcm) {
 }
 
 /** Finds a chunk ("fmt " or "data") inside a WAV file. */
-function wavChunk(wav, id) {
+export function wavChunk(wav, id) {
   for (let at = 12; at + 8 <= wav.length; ) {
     const size = wav.readUInt32LE(at + 4);
     if (wav.toString('ascii', at, at + 4) === id) {
@@ -97,4 +97,18 @@ export function joinWavs(wavs) {
   header.write('data', 20 + fmt.length);
   header.writeUInt32LE(data.length, 24 + fmt.length);
   return Buffer.concat([header, data]);
+}
+
+/** A WAV header for audio whose length isn't known yet (it is still being made). */
+export function streamingWavHeader(fmt) {
+  const header = Buffer.alloc(12 + 8 + fmt.length + 8);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(0xffffffff, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(fmt.length, 16);
+  fmt.copy(header, 20);
+  header.write('data', 20 + fmt.length);
+  header.writeUInt32LE(0xffffffff, 24 + fmt.length);
+  return header;
 }
