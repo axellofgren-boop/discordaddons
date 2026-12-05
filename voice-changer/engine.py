@@ -61,6 +61,17 @@ def find_devices(input_hint=None, output_hint="CABLE Input"):
     return in_idx, out_idx, api_name
 
 
+def list_inputs():
+    """Microphones the app can use, as (index, name), on the same audio system."""
+    api = _wasapi_index() if sys.platform == "win32" else None
+    return [
+        (i, dev["name"])
+        for i, dev in enumerate(sd.query_devices())
+        if dev["max_input_channels"] > 0 and (api is None or dev["hostapi"] == api)
+        and "CABLE" not in dev["name"]
+    ]
+
+
 def find_monitor_device():
     """Your normal speakers or headphones, on the same audio system."""
     api = _wasapi_index() if sys.platform == "win32" else None

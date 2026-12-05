@@ -1,0 +1,51 @@
+name: Build voice changer (Windows .exe)
+
+on:
+  push:
+    paths:
+      - "voice-changer/**"
+      - ".github/workflows/voice-changer-exe.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: voice-changer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run tests
+        run: python -m pytest tests -q
+
+      - name: Build VoiceChanger.exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name VoiceChanger
+          --collect-all pedalboard
+          --collect-all sounddevice
+          --hidden-import pynput.keyboard._win32
+          --hidden-import pynput.mouse._win32
+          app.py
+
+      - name: Check the exe starts (lists audio devices)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\VoiceChanger.exe -ArgumentList "--list-devices" -PassThru -Wait
+          "exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceChanger-windows
+          path: voice-changer/dist/VoiceChanger.exe
+          if-no-files-found: error

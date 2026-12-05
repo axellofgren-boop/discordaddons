@@ -14,7 +14,7 @@ import time
 
 import sounddevice as sd
 
-from engine import VoiceChanger, find_devices
+from engine import VoiceChanger, find_devices, list_inputs
 from presets import OFF, PRESETS
 
 NAMES = [OFF] + list(PRESETS)  # index 0 = off, 1.. = presets
@@ -78,8 +78,27 @@ def run_gui(vc, device_text):
         command=lambda: vc.set_monitor(monitor.get()),
     ).grid(row=row + 4, column=0, sticky="w", pady=(10, 0))
 
+    ttk.Label(frame, text="Microphone").grid(row=row + 5, column=0, sticky="w", pady=(10, 0))
+    mics = list_inputs()
+    mic_names = [name for _, name in mics]
+    mic = tk.StringVar(value=sd.query_devices(vc.input_device)["name"])
+    mic_box = ttk.Combobox(frame, values=mic_names, textvariable=mic, state="readonly", width=34)
+    mic_box.grid(row=row + 6, column=0, sticky="w")
+
+    def change_mic(_event=None):
+        index = mics[mic_names.index(mic.get())][0]
+        vc.stop()
+        monitor.set(False)
+        vc.input_device = index
+        try:
+            vc.start()
+        except Exception as exc:
+            show_error(f"Couldn't open that microphone:\n\n{exc}")
+
+    mic_box.bind("<<ComboboxSelected>>", change_mic)
+
     ttk.Label(frame, text=device_text, foreground="#666", justify="left").grid(
-        row=row + 5, column=0, sticky="w", pady=(10, 0)
+        row=row + 7, column=0, sticky="w", pady=(10, 0)
     )
 
     def tick():
@@ -116,6 +135,24 @@ def run_console(vc):
             listener.stop()
 
 
+def show_error(text):
+    """Shows an error even when there's no console (the .exe has none)."""
+    print(text, file=sys.stderr)
+    if sys.stderr is None or getattr(sys, "frozen", False):
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror("Discord voice changer", text)
+            root.destroy()
+        except Exception:
+            pass
+    elif sys.platform == "win32":
+        input("Press Enter to close...")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--list-devices", action="store_true", help="show audio devices and quit")
@@ -132,11 +169,10 @@ def main():
 
     in_idx, out_idx, api = find_devices(args.input, args.output)
     device_text = (
-        f"Mic: {sd.query_devices(in_idx)['name']}\n"
         f"Sending to: {sd.query_devices(out_idx)['name']}\n"
         f"Audio system: {api}"
     )
-    print(device_text)
+    print(f"Mic: {sd.query_devices(in_idx)['name']}\n{device_text}")
 
     vc = VoiceChanger(in_idx, out_idx, blocksize=args.blocksize)
     vc.set_preset(args.preset)
@@ -155,7 +191,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(f"\nSomething went wrong: {exc}", file=sys.stderr)
-        if sys.platform == "win32":
-            input("Press Enter to close...")
+        show_error(f"Something went wrong:\n\n{exc}")
         sys.exit(1)
