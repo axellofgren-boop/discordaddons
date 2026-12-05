@@ -8,7 +8,7 @@ VOICE="${PIPER_VOICE:-}"
 if [ -z "$VOICE" ] && [ -f .env ]; then
   VOICE=$(grep -E '^PIPER_VOICE=' .env | tail -n 1 | cut -d= -f2-)
 fi
-VOICE="${VOICE:-en_US-lessac-medium}"
+VOICE="${VOICE:-en_US-ryan-high}"
 
 mkdir -p voices
 echo "Downloading Piper voice: $VOICE"

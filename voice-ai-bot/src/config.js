@@ -44,7 +44,7 @@ export const config = {
   edgeVoice: env.EDGE_VOICE?.trim() || defaultEdgeVoice(env.REPLY_LANGUAGE?.trim() || env.LANGUAGE?.trim() || 'en'),
   // Speaking speed for the edge voice, like +10% or -5%.
   edgeRate: env.EDGE_RATE?.trim() || '+0%',
-  piperVoice: env.PIPER_VOICE?.trim() || 'en_US-lessac-medium',
+  piperVoice: env.PIPER_VOICE?.trim() || 'en_US-ryan-high',
   chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
   persona:
