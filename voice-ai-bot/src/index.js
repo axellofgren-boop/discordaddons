@@ -6,8 +6,9 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from 'discord.js';
+import { warmUpKokoro } from './kokoro.js';
 import { config, missingSecrets } from './config.js';
-import { voiceInstalled, voicePath } from './tts.js';
+import { voiceInstalled, voiceOrder } from './tts.js';
 import { VoiceSession } from './voice-session.js';
 
 const missing = missingSecrets();
@@ -16,7 +17,7 @@ if (missing.length) {
   process.exit(1);
 }
 if (!voiceInstalled()) {
-  console.error(`Piper voice not found at ${voicePath()}. Run: npm run voices (or use TTS_ENGINE=edge)`);
+  console.error(`The ${config.ttsEngine} voice is not set up. Run: npm run voices (or use TTS_ENGINE=edge)`);
   process.exit(1);
 }
 
@@ -44,6 +45,7 @@ const client = new Client({
 const sessions = new Map(); // guild id -> VoiceSession
 
 client.once(Events.ClientReady, async (c) => {
+  if (voiceOrder().includes('kokoro')) warmUpKokoro(); // load the local voice now, not mid-call
   console.log(`Logged in as ${c.user.tag}`);
   // Register /join and /leave on every server the bot is in.
   // Server-level commands show up instantly (global ones can take an hour).

@@ -15,6 +15,7 @@ import { config } from './config.js';
 import { joinWavs } from './audio.js';
 import { splitForSpeech, stripVocalTags } from './conversation.js';
 import { synthesize } from './groq.js';
+import { kokoroInstalled, speakKokoro } from './kokoro.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const VOICES_DIR = path.join(here, '..', 'voices');
@@ -25,7 +26,7 @@ export function voicePath() {
 
 /** True when the configured engine can be used (Piper needs its voice file). */
 export function voiceInstalled() {
-  return config.ttsEngine === 'edge' || existsSync(voicePath());
+  return voiceOrder().length > 0;
 }
 
 /** Runs a program, optionally writes text to its input, and returns its output bytes. */
@@ -119,28 +120,45 @@ export async function speakGroq(text) {
   return joinWavs(await Promise.all(pieces.map((piece) => synthesize(piece))));
 }
 
-let lastFallbackNote = 0;
+const lastNote = new Map(); // engine -> when we last said it failed
+
+function noteFailure(engine, err, next) {
+  if (Date.now() - (lastNote.get(engine) ?? 0) < 10 * 60_000) return;
+  lastNote.set(engine, Date.now());
+  console.log(`${engine} voice failed (${err.message.slice(0, 160)}); trying ${next}`);
+}
+
+/**
+ * The voices to try, best first: the one in TTS_ENGINE, then the backups
+ * Kokoro, Edge and Piper (each only if it is set up).
+ */
+export function voiceOrder() {
+  const backups = ['kokoro', 'edge', 'piper'].filter((e) => e !== config.ttsEngine);
+  return [config.ttsEngine, ...backups].filter(
+    (e) =>
+      (e !== 'kokoro' || (kokoroInstalled() && config.replyLanguage.startsWith('en'))) &&
+      (e !== 'piper' || existsSync(voicePath())),
+  );
+}
+
+const engines = {
+  groq: (text) => speakGroq(text), // acts out [tone] directions
+  kokoro: (text) => speakKokoro(stripVocalTags(text)),
+  edge: (text) => streamEdge(stripVocalTags(text)),
+  piper: (text) => speakPiper(stripVocalTags(text)),
+};
 
 /** Text in, audio out (MP3/WAV bytes or a stream of them; FFmpeg plays either). */
 export async function speak(text) {
-  if (config.ttsEngine === 'groq') {
+  const order = voiceOrder();
+  let lastError = new Error('No voice is set up');
+  for (const [i, engine] of order.entries()) {
     try {
-      return await speakGroq(text);
+      return await engines[engine](text);
     } catch (err) {
-      // Usually the small daily free limit for this voice. Edge takes over.
-      if (Date.now() - lastFallbackNote > 10 * 60_000) {
-        lastFallbackNote = Date.now();
-        console.log(`Groq voice failed (${err.message.slice(0, 160)}); using the Edge voice for now`);
-      }
+      lastError = err;
+      noteFailure(engine, err, order[i + 1] ?? 'nothing else');
     }
   }
-  const plain = stripVocalTags(text);
-  if (config.ttsEngine === 'piper') return speakPiper(plain);
-  try {
-    return await streamEdge(plain);
-  } catch (err) {
-    if (!existsSync(voicePath())) throw err;
-    console.log(`Edge voice failed (${err.message.slice(0, 120)}); using Piper instead`);
-    return speakPiper(plain);
-  }
+  throw lastError;
 }

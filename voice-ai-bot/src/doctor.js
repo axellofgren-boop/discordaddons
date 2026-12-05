@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { generateDependencyReport } from '@discordjs/voice';
 import { config, missingSecrets } from './config.js';
 import { existsSync } from 'node:fs';
-import { speakEdge, speakGroq, speakPiper, voicePath } from './tts.js';
+import { speakEdge, speakGroq, speakPiper, voiceOrder, voicePath } from './tts.js';
+import { kokoroInstalled, speakKokoro, stopKokoro } from './kokoro.js';
 
 let ok = true;
 const pass = (msg) => console.log(`  OK    ${msg}`);
@@ -47,6 +48,22 @@ if (config.ttsEngine === 'groq') {
     );
   }
 }
+if (kokoroInstalled()) {
+  try {
+    const started = Date.now();
+    const wav = await speakKokoro('Oh great, a voice test. My favorite.');
+    pass(
+      `Kokoro speaks: ${config.kokoroVoice} (${Math.round(wav.length / 1024)} KB of audio, ` +
+        `${((Date.now() - started) / 1000).toFixed(1)} s including loading)`,
+    );
+  } catch (err) {
+    fail(`Kokoro failed: ${err.message} (run: npm run voices)`);
+  } finally {
+    stopKokoro();
+  }
+} else if (config.ttsEngine === 'kokoro') {
+  fail('Kokoro voice is not downloaded; run: npm run voices');
+}
 if (config.ttsEngine !== 'piper') {
   try {
     const mp3 = await speakEdge('Hej, nu testar vi rösten.');
@@ -88,6 +105,7 @@ if (config.groqApiKey) {
   }
 }
 
+console.log(`\nVoices, in the order Bosse tries them: ${voiceOrder().join(' -> ')}`);
 console.log('\nDiscord voice libraries:');
 console.log(generateDependencyReport());
 console.log(ok ? 'All good! Start the bot with: npm start\n' : 'Fix the items marked FIX, then run this again.\n');
