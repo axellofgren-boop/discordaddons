@@ -46,7 +46,6 @@ function run(command, args, input) {
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      clearTimeout(firstAudioTimer);
       if (code === 0 && chunks.length) resolve(Buffer.concat(chunks));
       else reject(new Error(`${command} failed (exit ${code}): ${errors.trim().slice(-300)}`));
     });
