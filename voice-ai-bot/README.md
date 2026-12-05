@@ -61,7 +61,8 @@ All in `.env`; restart the bot after changing them.
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
 | `REPLY_LANGUAGE` | same as `LANGUAGE` | Language the bot answers in. `LANGUAGE=sv` + `REPLY_LANGUAGE=en`: understands Swedish, answers in English |
 | `BOT_ALIASES` | empty | Extra spellings of the name to accept, comma-separated. Names of 5+ letters already accept one wrong letter |
-| `TTS_ENGINE` | `edge` | `edge`: natural Microsoft voices (needs internet). `piper`: local, more robotic |
+| `TTS_ENGINE` | `edge` | `groq`: Orpheus, most human-sounding, English only, ~100 replies a day free, then Edge takes over. `edge`: natural Microsoft voices. `piper`: local, more robotic |
+| `GROQ_VOICE` | `troy` | Orpheus voice: `troy`, `austin`, `daniel`, `autumn`, `diana`, `hannah` |
 | `EDGE_VOICE` | from `LANGUAGE` | Swedish: `sv-SE-MattiasNeural` or `sv-SE-SofieNeural` |
 | `EDGE_RATE` | `+0%` | Speaking speed, like `+10%` |
 | `PIPER_VOICE` | `en_US-lessac-medium` | Backup local voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
@@ -85,7 +86,7 @@ Every reply goes round the same loop. The code for each step is in `src/`:
 
 - **No recordings are saved.** Audio stays in memory only long enough to be sent to Groq for transcription, then is discarded. Nothing is written to disk.
 - **What goes to Groq:** each sentence spoken while the bot is in the channel, even ones that don't contain its name (it has to transcribe them to hear its name). Groq says it [doesn't keep inference data by default](https://console.groq.com/docs/your-data), except possibly up to 30 days for abuse and reliability checks. Turning on **Zero Data Retention** in Groq's Data Controls switches that off too.
-- **Voice:** with `TTS_ENGINE=edge`, the bot's own reply text is sent to Microsoft to be spoken. Nobody's voice goes there. Use `TTS_ENGINE=piper` to keep that local too.
+- **Voice:** with `TTS_ENGINE=groq` the bot's reply text goes to Groq, with `edge` to Microsoft, to be spoken. Nobody's voice goes there. Use `TTS_ENGINE=piper` to keep that local too.
 - **Memory:** the bot remembers the last 16 lines as text, in memory only, and forgets them on `/leave`. With `TRANSCRIPT=off` (the default), nothing is posted or logged.
 - **Consent:** the bot announces itself when it joins. Tell your friends before using it, and anyone can use `/ignore-me` or ask you to `/leave`.
 

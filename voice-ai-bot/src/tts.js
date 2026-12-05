@@ -12,6 +12,9 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { config } from './config.js';
+import { joinWavs } from './audio.js';
+import { splitForSpeech, stripVocalTags } from './conversation.js';
+import { synthesize } from './groq.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const VOICES_DIR = path.join(here, '..', 'voices');
@@ -106,14 +109,38 @@ export function streamEdge(text) {
   });
 }
 
+/**
+ * Groq's Orpheus voice: the most human-sounding, and it acts out [tone] directions.
+ * Takes 200 characters per request, so longer replies are made in pieces at once
+ * and glued together. Returns WAV bytes.
+ */
+export async function speakGroq(text) {
+  const pieces = splitForSpeech(oneLine(text), 200);
+  return joinWavs(await Promise.all(pieces.map((piece) => synthesize(piece))));
+}
+
+let lastFallbackNote = 0;
+
 /** Text in, audio out (MP3/WAV bytes or a stream of them; FFmpeg plays either). */
 export async function speak(text) {
-  if (config.ttsEngine !== 'edge') return speakPiper(text);
+  if (config.ttsEngine === 'groq') {
+    try {
+      return await speakGroq(text);
+    } catch (err) {
+      // Usually the small daily free limit for this voice. Edge takes over.
+      if (Date.now() - lastFallbackNote > 10 * 60_000) {
+        lastFallbackNote = Date.now();
+        console.log(`Groq voice failed (${err.message.slice(0, 160)}); using the Edge voice for now`);
+      }
+    }
+  }
+  const plain = stripVocalTags(text);
+  if (config.ttsEngine === 'piper') return speakPiper(plain);
   try {
-    return await streamEdge(text);
+    return await streamEdge(plain);
   } catch (err) {
     if (!existsSync(voicePath())) throw err;
     console.log(`Edge voice failed (${err.message.slice(0, 120)}); using Piper instead`);
-    return speakPiper(text);
+    return speakPiper(plain);
   }
 }

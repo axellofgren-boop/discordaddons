@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { generateDependencyReport } from '@discordjs/voice';
 import { config, missingSecrets } from './config.js';
 import { existsSync } from 'node:fs';
-import { speakEdge, speakPiper, voicePath } from './tts.js';
+import { speakEdge, speakGroq, speakPiper, voicePath } from './tts.js';
 
 let ok = true;
 const pass = (msg) => console.log(`  OK    ${msg}`);
@@ -30,7 +30,24 @@ const missing = missingSecrets();
 if (missing.length) fail(`Missing in .env: ${missing.join(', ')}`);
 else pass('Discord token and Groq key are set');
 
-if (config.ttsEngine === 'edge') {
+if (config.ttsEngine === 'groq') {
+  if (!config.replyLanguage.startsWith('en')) {
+    fail(`The groq voice only speaks English, but REPLY_LANGUAGE is ${config.replyLanguage}`);
+  }
+  try {
+    const wav = await speakGroq('[sarcastic] Oh great, a voice test. My favorite.');
+    pass(`Groq voice speaks: ${config.groqVoice} (made ${Math.round(wav.length / 1024)} KB of audio)`);
+  } catch (err) {
+    const terms = /terms/i.test(err.message);
+    fail(
+      `Groq voice failed: ${err.message.slice(0, 200)}` +
+        (terms
+          ? '\n         Accept the model terms once at https://console.groq.com/playground?model=canopylabs/orpheus-v1-english'
+          : ''),
+    );
+  }
+}
+if (config.ttsEngine !== 'piper') {
   try {
     const mp3 = await speakEdge('Hej, nu testar vi rösten.');
     pass(`Edge voice speaks: ${config.edgeVoice} (made ${Math.round(mp3.length / 1024)} KB of audio)`);
