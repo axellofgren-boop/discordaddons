@@ -59,7 +59,7 @@ export async function reply(system, messages) {
       model: config.chatModel,
       messages: [{ role: 'system', content: system }, ...messages],
       ...thinkingOptions(config.chatModel),
-      temperature: 0.8,
+      temperature: 0.9,
     }),
   });
   const text = data.choices?.[0]?.message?.content ?? '';
