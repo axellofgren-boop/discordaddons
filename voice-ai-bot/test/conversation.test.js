@@ -68,3 +68,17 @@ test('stripOwnName removes a leading name label from replies', async () => {
   assert.equal(stripOwnName('Bosse: Bosse: Hej', 'Bosse'), 'Hej');
   assert.equal(stripOwnName('Jag heter Bosse!', 'Bosse'), 'Jag heter Bosse!');
 });
+
+test('fuzzy name: one wrong letter counts for names of 5+ letters', () => {
+  assert.ok(mentionsName('Bose, berätta ett skämt', 'Bosse'));
+  assert.ok(mentionsName('busse vad tycker du', 'Bosse'));
+  assert.ok(mentionsName('hej bosses', 'Bosse'));
+  assert.ok(!mentionsName('vi tar bussen hem', 'Bosse'));
+  assert.ok(!mentionsName('Novak', 'Nova')); // short names stay exact
+});
+
+test('aliases are accepted as the name', () => {
+  assert.ok(mentionsName('hörru Bossan, vad händer', 'Bosse', ['Bossan']));
+  const c = new Conversation({ ...opts, botName: 'Bosse', botAliases: ['Bossan'], followUpMs: 0 });
+  assert.ok(c.shouldRespond('u1', 'Bossan kom igen'));
+});

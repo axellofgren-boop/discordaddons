@@ -2,7 +2,7 @@
 
 A Discord bot that sits in your voice channel, listens, and talks back with an AI voice. Say its name ("Nova, tell us a joke!") and it answers out loud.
 
-It costs nothing to run and installs nothing on your computer: it runs in GitHub Codespaces (a free cloud computer in your browser), uses Groq's free tier to understand speech and think, and speaks with Piper, a free voice that runs inside the Codespace.
+It costs nothing to run and installs nothing on your computer: it runs in GitHub Codespaces (a free cloud computer in your browser), uses Groq's free tier to understand speech and think, and speaks with free Microsoft Edge neural voices (with Piper, a local voice, as backup).
 
 ## Before game night: one-time setup (about 15 minutes)
 
@@ -45,6 +45,7 @@ Then in Discord: join a voice channel and type `/join`. Talk to it by saying its
 | --- | --- |
 | `/join` | The bot joins the voice channel you're in and starts listening |
 | `/leave` | The bot leaves and forgets the conversation |
+| `/tyst` | The bot stops talking right now (and skips a reply on its way) |
 | `/ignore-me` | The bot stops listening to your voice (use it again to undo) |
 
 ## Settings
@@ -58,7 +59,11 @@ All in `.env`; restart the bot after changing them.
 | `FOLLOW_UP_SECONDS` | `0` | Seconds after an answer during which that person can reply without the name. `0`: the name is always needed |
 | `PERSONA` | cheerful, loves puns | Its personality, in plain words |
 | `LANGUAGE` | `en` | Language you speak, such as `sv` for Swedish |
-| `PIPER_VOICE` | `en_US-lessac-medium` | The voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
+| `BOT_ALIASES` | empty | Extra spellings of the name to accept, comma-separated. Names of 5+ letters already accept one wrong letter |
+| `TTS_ENGINE` | `edge` | `edge`: natural Microsoft voices (needs internet). `piper`: local, more robotic |
+| `EDGE_VOICE` | from `LANGUAGE` | Swedish: `sv-SE-MattiasNeural` or `sv-SE-SofieNeural` |
+| `EDGE_RATE` | `+0%` | Speaking speed, like `+10%` |
+| `PIPER_VOICE` | `en_US-lessac-medium` | Backup local voice. For Swedish use `sv_SE-nst-medium`, then run `npm run voices` |
 | `TRANSCRIPT` | `off` | `on`: posts what everyone says in the text channel. `off`: nothing is written down |
 | `GROQ_CHAT_MODEL` | `openai/gpt-oss-20b` | Which free Groq model writes the replies (`npm run doctor` lists the ones your key can use) |
 
@@ -71,7 +76,7 @@ Every reply goes round the same loop. The code for each step is in `src/`:
 3. **Transcribe** (`groq.js`): the clip is sent to Whisper on Groq, which sends back the words as text.
 4. **Decide** (`conversation.js`): if the sentence contains the bot's name, it replies. The last 16 lines of conversation are kept in memory, labeled with who said them, so replies make sense.
 5. **Think** (`groq.js`): the conversation and a short "you are Nova, keep it brief" instruction go to a Groq chat model, which writes a one-to-three-sentence reply.
-6. **Speak** (`tts.js`): Piper turns the reply into a WAV file, and FFmpeg converts it to Opus so the bot can play it in the channel.
+6. **Speak** (`tts.js`): a Microsoft Edge neural voice (or Piper, if that fails) turns the reply into audio, and FFmpeg converts it to Opus so the bot can play it in the channel.
 
 `index.js` ties it together: it logs in, adds the slash commands to your server, and starts or stops a voice session.
 
@@ -79,6 +84,7 @@ Every reply goes round the same loop. The code for each step is in `src/`:
 
 - **No recordings are saved.** Audio stays in memory only long enough to be sent to Groq for transcription, then is discarded. Nothing is written to disk.
 - **What goes to Groq:** each sentence spoken while the bot is in the channel, even ones that don't contain its name (it has to transcribe them to hear its name). Groq says it [doesn't keep inference data by default](https://console.groq.com/docs/your-data), except possibly up to 30 days for abuse and reliability checks. Turning on **Zero Data Retention** in Groq's Data Controls switches that off too.
+- **Voice:** with `TTS_ENGINE=edge`, the bot's own reply text is sent to Microsoft to be spoken. Nobody's voice goes there. Use `TTS_ENGINE=piper` to keep that local too.
 - **Memory:** the bot remembers the last 16 lines as text, in memory only, and forgets them on `/leave`. With `TRANSCRIPT=off` (the default), nothing is posted or logged.
 - **Consent:** the bot announces itself when it joins. Tell your friends before using it, and anyone can use `/ignore-me` or ask you to `/leave`.
 

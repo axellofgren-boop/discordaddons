@@ -18,6 +18,16 @@ export const config = {
   botName: env.BOT_NAME?.trim() || 'Nova',
   wakeWord: (env.WAKE_WORD ?? 'on').trim().toLowerCase() !== 'off',
   language: env.LANGUAGE?.trim() || 'en',
+  // Other names Whisper may write instead of the bot's name, comma-separated.
+  botAliases: (env.BOT_ALIASES ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  // Voice engine: "edge" (natural Microsoft voices, needs internet) or "piper" (local).
+  ttsEngine: (env.TTS_ENGINE ?? 'edge').trim().toLowerCase() === 'piper' ? 'piper' : 'edge',
+  edgeVoice: env.EDGE_VOICE?.trim() || defaultEdgeVoice(env.LANGUAGE?.trim() || 'en'),
+  // Speaking speed for the edge voice, like +10% or -5%.
+  edgeRate: env.EDGE_RATE?.trim() || '+0%',
   piperVoice: env.PIPER_VOICE?.trim() || 'en_US-lessac-medium',
   chatModel: env.GROQ_CHAT_MODEL?.trim() || 'openai/gpt-oss-20b',
   sttModel: env.GROQ_STT_MODEL?.trim() || 'whisper-large-v3-turbo',
@@ -29,7 +39,7 @@ export const config = {
   transcript: (env.TRANSCRIPT ?? 'off').trim().toLowerCase() === 'on',
 
   // How long someone must be quiet before we treat their sentence as finished.
-  silenceMs: Number(env.SILENCE_MS) || 900,
+  silenceMs: Number(env.SILENCE_MS) || 700,
   // Clips shorter than this are coughs, clicks and "uh"; we ignore them.
   minSpeechMs: 400,
   // Clips are cut off at this length so one person can't hog the bot.
@@ -40,6 +50,19 @@ export const config = {
   // How many recent lines of conversation the bot remembers.
   historyLines: 16,
 };
+
+function defaultEdgeVoice(language) {
+  const voices = {
+    sv: 'sv-SE-MattiasNeural',
+    en: 'en-US-GuyNeural',
+    da: 'da-DK-JeppeNeural',
+    no: 'nb-NO-FinnNeural',
+    nb: 'nb-NO-FinnNeural',
+    fi: 'fi-FI-HarriNeural',
+    de: 'de-DE-ConradNeural',
+  };
+  return voices[language] ?? 'en-US-GuyNeural';
+}
 
 export function missingSecrets() {
   const missing = [];
