@@ -36,6 +36,18 @@ export async function transcribe(wav) {
   return (data.text ?? '').trim();
 }
 
+// Some models "think" before answering. For a quick spoken reply we keep that
+// short or off, and leave room in the token budget for it.
+function thinkingOptions(model) {
+  if (model.startsWith('openai/gpt-oss')) {
+    return { reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 1024 };
+  }
+  if (model.startsWith('qwen/')) {
+    return { reasoning_effort: 'none', max_completion_tokens: 300 };
+  }
+  return { max_completion_tokens: 300 };
+}
+
 /** Chat history in, the bot's reply out. */
 export async function reply(system, messages) {
   const data = await groqFetch('/chat/completions', {
@@ -44,7 +56,7 @@ export async function reply(system, messages) {
     body: JSON.stringify({
       model: config.chatModel,
       messages: [{ role: 'system', content: system }, ...messages],
-      max_tokens: 200,
+      ...thinkingOptions(config.chatModel),
       temperature: 0.8,
     }),
   });
