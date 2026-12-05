@@ -67,3 +67,34 @@ export function rms(pcm) {
   }
   return Math.sqrt(sum / samples);
 }
+
+/** Finds a chunk ("fmt " or "data") inside a WAV file. */
+function wavChunk(wav, id) {
+  for (let at = 12; at + 8 <= wav.length; ) {
+    const size = wav.readUInt32LE(at + 4);
+    if (wav.toString('ascii', at, at + 4) === id) {
+      // Streamed WAVs may not know their length yet: then the chunk runs to the end.
+      const end = size === 0 || size === 0xffffffff ? wav.length : Math.min(wav.length, at + 8 + size);
+      return wav.subarray(at + 8, end);
+    }
+    at += 8 + size + (size % 2);
+  }
+  throw new Error(`WAV has no ${id.trim()} chunk`);
+}
+
+/** Glues several WAV clips (same format) into one. */
+export function joinWavs(wavs) {
+  if (wavs.length === 1) return wavs[0];
+  const fmt = wavChunk(wavs[0], 'fmt ');
+  const data = Buffer.concat(wavs.map((w) => wavChunk(w, 'data')));
+  const header = Buffer.alloc(12 + 8 + fmt.length + 8);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(header.length - 8 + data.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(fmt.length, 16);
+  fmt.copy(header, 20);
+  header.write('data', 20 + fmt.length);
+  header.writeUInt32LE(data.length, 24 + fmt.length);
+  return Buffer.concat([header, data]);
+}

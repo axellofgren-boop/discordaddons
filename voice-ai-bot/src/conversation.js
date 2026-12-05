@@ -156,13 +156,17 @@ const LANGUAGE_NAMES = {
 };
 const languageName = (code) => LANGUAGE_NAMES[code] ?? code;
 
-export function systemPrompt({ botName, persona, language, replyLanguage = language }) {
+export function systemPrompt({ botName, persona, language, replyLanguage = language, vocalTags = false }) {
   return [
     `You are ${botName}, an AI friend hanging out in a Discord voice call with a group of friends.`,
     persona,
     'Everything you write is read aloud by a text-to-speech voice, so:',
     '- Answer in one to three short spoken sentences.',
-    '- No lists, markdown, emoji, links or stage directions.',
+    vocalTags
+      ? '- No lists, markdown, emoji or links. You may put one short tone direction in square ' +
+        'brackets right before the words it colors, like [sarcastic], [annoyed], [laughing] or ' +
+        '[whisper]. Use it now and then, not in every reply.'
+      : '- No lists, markdown, emoji, links or stage directions.',
     "- Each user line starts with the speaker's name, like \"Julia: hi\". Use names naturally.",
     `- Never start your reply with your own name or a "${botName}:" label; just say the words.`,
     '- The text comes from speech recognition and may have mistakes; guess the meaning.',
@@ -172,4 +176,37 @@ export function systemPrompt({ botName, persona, language, replyLanguage = langu
         `always answer in ${languageName(replyLanguage)}, never in ${languageName(language)}.`,
     'Keep it friendly and fun.',
   ].join('\n');
+}
+
+/** Removes [tone directions] for voices and text chat that can't use them. */
+export function stripVocalTags(text) {
+  return text.replace(/\[[^\]\n]{1,24}\]\s*/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * Cuts text into pieces of at most `max` characters, at sentence ends where possible,
+ * then at spaces. (Groq's Orpheus voice takes 200 characters per request.)
+ */
+export function splitForSpeech(text, max = 200) {
+  const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
+  const pieces = [];
+  let current = '';
+  const push = () => {
+    if (current.trim()) pieces.push(current.trim());
+    current = '';
+  };
+  for (const sentence of sentences) {
+    if ((current + sentence).trim().length <= max) {
+      current += sentence;
+      continue;
+    }
+    push();
+    for (const word of sentence.split(/\s+/).filter(Boolean)) {
+      if (current.length + word.length + 1 > max) push();
+      current += (current ? ' ' : '') + word.slice(0, max);
+    }
+    current += ' ';
+  }
+  push();
+  return pieces;
 }

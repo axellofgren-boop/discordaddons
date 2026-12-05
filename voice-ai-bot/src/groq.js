@@ -21,7 +21,7 @@ async function groqFetch(path, init) {
     const body = await res.text().catch(() => '');
     throw new Error(`Groq ${path} failed: ${res.status} ${body.slice(0, 300)}`);
   }
-  return res.json();
+  return init.raw ? Buffer.from(await res.arrayBuffer()) : res.json();
 }
 
 /** WAV bytes in, text out. */
@@ -65,4 +65,19 @@ export async function reply(system, messages) {
   const text = data.choices?.[0]?.message?.content ?? '';
   // Some models think out loud inside <think> tags; never read that aloud.
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+
+/** Text (at most 200 characters) in, WAV bytes out, using Groq's Orpheus voice. */
+export function synthesize(text) {
+  return groqFetch('/audio/speech', {
+    method: 'POST',
+    raw: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: config.groqTtsModel,
+      voice: config.groqVoice,
+      input: text,
+      response_format: 'wav',
+    }),
+  });
 }

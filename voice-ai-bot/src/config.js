@@ -11,6 +11,11 @@ for (const [key, value] of Object.entries(fromFile)) {
 
 const env = process.env;
 
+function ttsEngine(value) {
+  const v = (value ?? 'edge').trim().toLowerCase();
+  return ['groq', 'piper'].includes(v) ? v : 'edge';
+}
+
 export const config = {
   discordToken: env.DISCORD_TOKEN?.trim() ?? '',
   groqApiKey: env.GROQ_API_KEY?.trim() ?? '',
@@ -26,8 +31,16 @@ export const config = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
-  // Voice engine: "edge" (natural Microsoft voices, needs internet) or "piper" (local).
-  ttsEngine: (env.TTS_ENGINE ?? 'edge').trim().toLowerCase() === 'piper' ? 'piper' : 'edge',
+  // Voice engine: "groq" (Orpheus, the most human-sounding, English only, small daily
+  // free limit), "edge" (natural Microsoft voices) or "piper" (local, robotic).
+  ttsEngine: ttsEngine(env.TTS_ENGINE),
+  // Orpheus voices: troy, austin, daniel (men); autumn, diana, hannah (women).
+  groqVoice: env.GROQ_VOICE?.trim() || 'troy',
+  groqTtsModel: env.GROQ_TTS_MODEL?.trim() || 'canopylabs/orpheus-v1-english',
+  // Let the bot add [sarcastic]-style tone directions (only the groq voice acts them out).
+  get vocalTags() {
+    return this.ttsEngine === 'groq';
+  },
   edgeVoice: env.EDGE_VOICE?.trim() || defaultEdgeVoice(env.REPLY_LANGUAGE?.trim() || env.LANGUAGE?.trim() || 'en'),
   // Speaking speed for the edge voice, like +10% or -5%.
   edgeRate: env.EDGE_RATE?.trim() || '+0%',

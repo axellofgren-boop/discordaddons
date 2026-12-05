@@ -19,7 +19,7 @@ import {
 import { collectSpeech } from './opus-collector.js';
 import { config } from './config.js';
 import { downmixTo16kMono, pcmDurationMs, pcmToWav, rms } from './audio.js';
-import { Conversation, isPhantom, stripOwnName, systemPrompt } from './conversation.js';
+import { Conversation, isPhantom, stripOwnName, stripVocalTags, systemPrompt } from './conversation.js';
 import { transcribe, reply, OutOfFreeQuotaError } from './groq.js';
 import { speak } from './tts.js';
 
@@ -203,8 +203,9 @@ export class VoiceSession {
     this.conversation.addBot(answer, userId);
     const thinkTime = secs(t1);
     if (config.transcript) {
-      log(`${config.botName}: ${answer}`);
-      this.#post(`**${config.botName}:** ${answer}`);
+      const said = stripVocalTags(answer);
+      log(`${config.botName}: ${said}`);
+      this.#post(`**${config.botName}:** ${said}`);
     }
 
     const t2 = Date.now();
