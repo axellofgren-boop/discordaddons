@@ -30,7 +30,8 @@ import {
   systemPrompt,
 } from './conversation.js';
 import { detectSinging, hasMusicNotes, stripMusicNotes } from './singing.js';
-import { transcribe, reply, OutOfFreeQuotaError, webSearchActive } from './groq.js';
+import { transcribe, reply, describeScreen, OutOfFreeQuotaError, webSearchActive } from './groq.js';
+import { latestFrame, forgetFrames } from './eyes.js';
 import { lastVoice, speak } from './tts.js';
 
 const secs = (since) => `${((Date.now() - since) / 1000).toFixed(1)} s`;
@@ -109,6 +110,7 @@ export class VoiceSession {
     this.stopped = true;
     this.player.stop(true);
     this.conversation.clear(); // forget everything that was said
+    forgetFrames(); // and anything seen on screen
     try {
       this.connection?.destroy();
     } catch {
@@ -225,8 +227,9 @@ export class VoiceSession {
     this.linesAnswered = this.conversation.userLines ?? 0;
     let answer;
     try {
+      const screen = await this.#lookAtScreen();
       answer = stripOwnName(
-        await reply(this.#systemWithNotes(), focusOnCall(this.conversation.toMessages(), this.calledBy), { search: true }),
+        await reply(this.#systemWithNotes(screen), focusOnCall(this.conversation.toMessages(), this.calledBy), { search: true }),
         config.botName,
       );
     } catch (err) {
@@ -252,11 +255,39 @@ export class VoiceSession {
     await this.#play(audio);
   }
 
-  #systemWithNotes() {
+  #systemWithNotes(screen = '') {
+    let system = this.system;
     const notes = this.conversation.notes;
-    if (!notes) return this.system;
-    return `${this.system}\n\nWhat you remember from earlier in this call (use it for callbacks ` +
-      `and running jokes, now and then):\n${notes}`;
+    if (notes) {
+      system += `\n\nWhat you remember from earlier in this call (use it for callbacks ` +
+        `and running jokes, now and then):\n${notes}`;
+    }
+    if (screen) {
+      system += `\n\nYou are watching a screen together with them right now. What is on it ` +
+        `this moment: ${screen}\nIf they ask about the stream or the game, react to this like a ` +
+        `friend watching along. Otherwise only mention it if it fits.`;
+    }
+    return system;
+  }
+
+  /**
+   * If someone shares their screen through the /eyes page, describe the latest
+   * snapshot (once per snapshot) so the bot can comment on it.
+   */
+  async #lookAtScreen() {
+    const frame = latestFrame();
+    if (!frame) return '';
+    if (this.seen?.at === frame.at) return this.seen.text;
+    try {
+      const t = Date.now();
+      const text = await describeScreen(frame.jpeg, this.calledBy?.line ?? '');
+      this.seen = { at: frame.at, text };
+      log(`Looked at ${frame.from}'s screen in ${secs(t)}`);
+      return text;
+    } catch (err) {
+      log(`Couldn't look at the screen: ${err.message.slice(0, 200)}`);
+      return '';
+    }
   }
 
   /**

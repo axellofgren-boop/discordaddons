@@ -170,6 +170,43 @@ async function replyWith(model, system, messages, { temperature, search }) {
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
 
+/**
+ * A snapshot of a shared screen in, a short description out (Groq's free image
+ * model). `question` is what was just said to the bot, so it looks for that.
+ */
+export async function describeScreen(jpeg, question = '') {
+  const prompt =
+    'This is a snapshot of a screen being watched together in a Discord voice call, ' +
+    'often a game or a friend\'s stream. In at most 4 short sentences, say concretely what is ' +
+    'going on: which game or app, what the player is doing, anything funny or notable, and ' +
+    'important text, scores or health you can read. No guessing beyond what is visible.' +
+    (question ? ` Someone just said: "${question}". Pay special attention to that.` : '');
+  const data = await groqFetch(
+    '/chat/completions',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: config.visionModel,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg.toString('base64')}` } },
+            ],
+          },
+        ],
+        ...thinkingOptions(config.visionModel),
+        temperature: 0.2,
+      }),
+    },
+    config.visionModel,
+  );
+  const text = data.choices?.[0]?.message?.content ?? '';
+  return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+
 /** Text (at most 200 characters) in, WAV bytes out, using Groq's Orpheus voice. */
 export function synthesize(text) {
   return groqFetch('/audio/speech', {
