@@ -14,14 +14,20 @@ app instead. Discord simply uses the virtual cable as your microphone.
 1. **Install VB-CABLE** (free): download it from https://vb-audio.com/Cable/,
    unzip it, right-click `VBCABLE_Setup_x64.exe` and choose
    **Run as administrator**, click **Install Driver**, then restart your PC.
-2. **Install Python 3.12 or newer** from https://www.python.org/downloads/.
-   On the first installer screen, tick **Add python.exe to PATH**.
-3. **Double-click `setup.bat`** in this folder. It downloads what the app needs
-   (takes a minute or two).
+2. **Download `VoiceChanger.exe`**: open the latest successful run of
+   [Build voice changer](../../actions/workflows/voice-changer-exe.yml),
+   scroll to **Artifacts**, download **VoiceChanger-windows** and unzip it.
+   No Python needed.
+3. The first time you open it, Windows may say **"Windows protected your PC"**
+   because the app isn't from a big publisher. Click **More info**, then
+   **Run anyway**.
+
+(Developers can instead run from source: install Python 3.12+, double-click
+`setup.bat`, then `start.bat`.)
 
 ## Every time you use it
 
-1. Double-click **`start.bat`**. A small window opens.
+1. Double-click **`VoiceChanger.exe`**. A small window opens.
 2. In Discord: **User Settings > Voice & Video > Input Device** = **CABLE Output (VB-Audio Virtual Cable)**.
    You only need to change this once; switch it back to your normal mic when
    the app isn't running.
@@ -47,9 +53,9 @@ Tick **Let me hear myself** to hear the changed voice in your headphones
 
 - **"Couldn't find an output device named like 'CABLE Input'"**: VB-CABLE
   isn't installed, or you haven't restarted since installing it.
-- **Wrong microphone**: run `start.bat --list-devices` in a terminal in this
-  folder, find your mic's name, then `start.bat --input "part of the name"`.
-- **Crackling**: run `start.bat --blocksize 960` (adds 10 ms of delay).
+- **Wrong microphone**: pick yours in the **Microphone** list in the window.
+- **Crackling**: start it from a terminal with `VoiceChanger.exe --blocksize 960`
+  (adds 10 ms of delay).
 - **Friends hear nothing**: check Discord's Input Device is *CABLE Output*
   and the mic level bar in the app moves when you talk.
 
