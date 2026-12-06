@@ -14,17 +14,15 @@ from pathlib import Path
 import numpy as np
 from pedalboard.io import AudioFile
 
+from paths import app_folder
+
 EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac"}
 MAX_SECONDS = 30  # longer files are cut, so one file can't hog the mic
 
 
 def sounds_folder() -> Path:
     """The "sounds" folder next to VoiceChanger.exe (or next to app.py)."""
-    if getattr(sys, "frozen", False):
-        base = Path(sys.executable).parent
-    else:
-        base = Path(__file__).resolve().parent
-    folder = base / "sounds"
+    folder = app_folder() / "sounds"
     folder.mkdir(exist_ok=True)
     return folder
 

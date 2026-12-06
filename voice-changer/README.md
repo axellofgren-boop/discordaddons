@@ -27,13 +27,13 @@ app instead. Discord simply uses the virtual cable as your microphone.
 
 ## Every time you use it
 
-1. Double-click **`VoiceChanger.exe`**. A small window opens.
+1. Double-click **`VoiceChanger.exe`**. A window opens; drag its edges to make it bigger or smaller.
 2. In Discord: **User Settings > Voice & Video > Input Device** = **CABLE Output (VB-Audio Virtual Cable)**.
    You only need to change this once; switch it back to your normal mic when
    the app isn't running.
 3. In the same Discord page, turn **Noise Suppression** off (or to Standard);
    Krisp can strip out the effects.
-4. Pick a voice in the window, or use the hotkeys, which work even while
+4. Pick a voice on the **Voices** tab, or use the hotkeys, which work even while
    Discord or a game is in front:
 
 | Hotkey | Voice |
@@ -45,8 +45,14 @@ app instead. Discord simply uses the virtual cable as your microphone.
 | Ctrl+Alt+4 | Cave |
 | Ctrl+Alt+5 | Radio |
 | Ctrl+Alt+6 | Demon |
+| Ctrl+Alt+7 | Giant |
+| Ctrl+Alt+8 | Mouse |
+| Ctrl+Alt+9 | Alien |
 
-Tick **Let me hear myself** to hear the changed voice in your headphones
+More voices without a hotkey: Ghost, Megaphone, Walkie-talkie, Underwater,
+Echo canyon and Retro game.
+
+On the **Settings** tab, tick **Let me hear myself** to hear the changed voice in your headphones
 (use headphones, or your speakers will echo into the mic).
 
 ## Soundboard
@@ -79,7 +85,15 @@ Sounds stay on your PC: nothing is uploaded or recorded.
 - **Friends hear nothing**: check Discord's Input Device is *CABLE Output*
   and the mic level bar in the app moves when you talk.
 
-## Adding your own voices
+## Make your own voice
+
+On the **Make a voice** tab, move the sliders (pitch, robot, echo, room size,
+bass, distortion, retro crunch, wobble, volume) and you hear the result right
+away. Type a name and click **Save voice**: it shows up on the Voices tab.
+Pick a saved voice under **Your voices** to edit or delete it. Your voices are
+saved as settings (numbers, not audio) in `custom_voices.json` next to the app.
+
+## Adding voices in code
 
 Open `presets.py`: each voice is a short list of effects. Copy one, change
 the numbers (for example the semitones in `PitchShift`), and restart the app.
@@ -93,5 +107,6 @@ the numbers (for example the semitones in `PitchShift`), and restart the app.
   that adds about 21 ms of delay; the pitch shifter in the `pedalboard`
   library buffers about a second, which is too slow for a call. Reverb,
   filters, chorus and distortion come from `pedalboard` (by Spotify).
-- `app.py` is the window and the hotkeys.
+- `app.py` starts everything; `gui.py` is the window; `hotkeys.py` the hotkeys.
+- `custom_voices.py` turns the Make a voice sliders into effects and saves them.
 - `soundboard.py` loads the sounds folder and mixes playing sounds into your mic.
