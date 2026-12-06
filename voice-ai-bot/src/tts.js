@@ -152,7 +152,8 @@ export function voiceOrder() {
   return [config.ttsEngine, ...backups].filter(
     (e) =>
       (e !== 'kokoro' || (kokoroInstalled() && config.replyLanguage.startsWith('en'))) &&
-      (e !== 'piper' || existsSync(voicePath())),
+      (e !== 'piper' || existsSync(voicePath())) &&
+      (e !== 'clone' || (config.cloneUrl && config.cloneVoice)),
   );
 }
 
@@ -172,6 +173,31 @@ async function speakEdgeWithRetry(text) {
   }
 }
 
+/**
+ * A cloned voice from Chatterbox TTS Server on your own PC (its GPU does the work).
+ * Only the reply text is sent; the reference recording stays on the PC.
+ */
+export async function speakClone(text, { timeoutMs = 20_000 } = {}) {
+  const res = await fetch(`${config.cloneUrl}/tts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: oneLine(text),
+      voice_mode: 'clone',
+      reference_audio_filename: config.cloneVoice,
+      output_format: 'wav',
+      split_text: true,
+      chunk_size: 200,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`clone voice server said ${res.status}: ${body.slice(0, 200)}`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
 let groqVoiceRestsUntil = 0; // after "free limit reached", don't ask again until then
 
 const engines = {
@@ -187,6 +213,7 @@ const engines = {
   kokoro: (text) => streamKokoro(stripVocalTags(text)),
   edge: (text) => speakEdgeWithRetry(stripVocalTags(text)),
   piper: (text) => speakPiper(stripVocalTags(text)),
+  clone: (text) => speakClone(stripVocalTags(text)),
 };
 
 /** Text in, audio out (MP3/WAV bytes or a stream of them; FFmpeg plays either). */
