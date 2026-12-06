@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { generateDependencyReport } from '@discordjs/voice';
 import { config, missingSecrets } from './config.js';
 import { existsSync } from 'node:fs';
-import { speakEdge, speakGroq, speakPiper, voiceOrder, voicePath } from './tts.js';
+import { speakClone, speakEdge, speakGroq, speakPiper, voiceOrder, voicePath } from './tts.js';
 import { kokoroInstalled, speakKokoro, stopKokoro } from './kokoro.js';
 
 let ok = true;
@@ -46,6 +46,22 @@ if (config.ttsEngine === 'groq') {
           ? '\n         Accept the model terms once at https://console.groq.com/playground?model=canopylabs/orpheus-v1-english'
           : ''),
     );
+  }
+}
+if (config.ttsEngine === 'clone') {
+  if (!config.cloneUrl || !config.cloneVoice) {
+    fail('TTS_ENGINE=clone needs CLONE_URL and CLONE_VOICE in .env (see README: "A cloned voice")');
+  } else {
+    try {
+      const started = Date.now();
+      const wav = await speakClone('Oh great, a voice test. My favorite.', { timeoutMs: 120_000 });
+      pass(
+        `Clone voice speaks: ${config.cloneVoice} (${Math.round(wav.length / 1024)} KB of audio, ` +
+          `${((Date.now() - started) / 1000).toFixed(1)} s)`,
+      );
+    } catch (err) {
+      fail(`Clone voice failed: ${err.message.slice(0, 200)} (is the server and the tunnel running on your PC?)`);
+    }
   }
 }
 if (kokoroInstalled()) {

@@ -13,7 +13,7 @@ const env = process.env;
 
 function ttsEngine(value) {
   const v = (value ?? 'edge').trim().toLowerCase();
-  return ['groq', 'kokoro', 'piper'].includes(v) ? v : 'edge';
+  return ['groq', 'kokoro', 'piper', 'clone'].includes(v) ? v : 'edge';
 }
 
 export const config = {
@@ -39,6 +39,10 @@ export const config = {
   groqTtsModel: env.GROQ_TTS_MODEL?.trim() || 'canopylabs/orpheus-v1-english',
   // Kokoro voices (English): am_michael, am_adam, am_fenrir, am_puck, am_eric (men);
   // af_heart, af_bella, af_nicole (women). Speed 1.0 = normal.
+  // "clone": a cloned voice from a Chatterbox TTS Server running on your own PC
+  // (reached through a tunnel URL). CLONE_VOICE is the reference file's name there.
+  cloneUrl: (env.CLONE_URL ?? '').trim().replace(/\/+$/, ''),
+  cloneVoice: env.CLONE_VOICE?.trim() || '',
   kokoroVoice: env.KOKORO_VOICE?.trim() || 'am_michael',
   kokoroSpeed: Number(env.KOKORO_SPEED) || 1.0,
   // Kokoro model size: fp32 (safest speed on any processor), fp16, or int8

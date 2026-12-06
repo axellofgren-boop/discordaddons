@@ -96,6 +96,32 @@ The page sends a small snapshot every 10 seconds. The bot keeps only the latest 
 
 In Codespaces the link only works for you (you're signed in to GitHub). To let a friend use it, open the **Ports** tab, right-click port 8787 and choose **Port Visibility > Public**; anyone with the link can then show the bot their screen.
 
+## A cloned voice (TTS_ENGINE=clone)
+
+Only clone a voice with that person's permission. The bot can speak with a voice cloned from a short recording. That needs a graphics card, so this part runs on your own Windows PC (an NVIDIA GTX 1080 or newer), while the bot itself stays in the Codespace.
+
+**On your PC, once:**
+
+1. Download [Chatterbox TTS Server](https://github.com/devnen/Chatterbox-TTS-Server) (green **Code** button, **Download ZIP**) and unzip it.
+2. Double-click `start.bat`. Pick **Portable Mode** and the **NVIDIA (CUDA 12.1)** option when asked. The first start downloads a few GB.
+3. A page opens at `http://localhost:8004`. Upload the recording (WAV or MP3, 10 to 30 seconds of clear talking, no music) as reference audio and try it there.
+
+**Each time you play:**
+
+1. Start the server with `start.bat`.
+2. Download [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) once (`cloudflared-windows-amd64.exe`), then in a terminal run:
+   `cloudflared-windows-amd64.exe tunnel --url http://localhost:8004`
+   It prints an address like `https://some-words.trycloudflare.com`. That's how the Codespace reaches your PC. No account is needed.
+3. In `.env` in the Codespace:
+   ```
+   TTS_ENGINE=clone
+   CLONE_URL=https://some-words.trycloudflare.com
+   CLONE_VOICE=myrecording.wav
+   ```
+4. `npm run doctor` checks it, then `npm start`.
+
+If your PC or the tunnel is off, the bot falls back to Edge. Anyone who learns the tunnel address could use your voice server while it runs, so don't share it, and close the tunnel when you're done.
+
 ## How it works
 
 Every reply goes round the same loop. The code for each step is in `src/`:
