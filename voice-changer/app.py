@@ -5,6 +5,9 @@ microphone in Discord (User Settings > Voice & Video > Input Device).
     python app.py --list-devices   show audio devices and their numbers
     python app.py --input "Blue"   use the mic whose name contains "Blue"
     python app.py --no-gui         run in the terminal, hotkeys only
+
+Soundboard: put clips in the "sounds" folder next to the app.
+Ctrl+Shift+1..9 plays the first nine, Ctrl+Shift+0 stops all sounds.
 """
 
 import argparse
@@ -14,14 +17,16 @@ import time
 
 import sounddevice as sd
 
-from engine import VoiceChanger, find_devices, find_monitor_device, list_inputs, list_outputs
+from engine import SAMPLERATE, VoiceChanger, find_devices, find_monitor_device, list_inputs, list_outputs
 from presets import OFF, PRESETS
+from soundboard import Soundboard, open_folder
 
 NAMES = [OFF] + list(PRESETS)  # index 0 = off, 1.. = presets
 
 
-def start_hotkeys(on_preset):
-    """Ctrl+Alt+0 switches effects off, Ctrl+Alt+1..9 picks a preset."""
+def start_hotkeys(on_preset, on_sound=None):
+    """Ctrl+Alt+0 switches effects off, Ctrl+Alt+1..9 picks a preset.
+    Ctrl+Shift+1..9 plays a sound, Ctrl+Shift+0 stops all sounds."""
     try:
         from pynput import keyboard
     except ImportError:
@@ -30,12 +35,15 @@ def start_hotkeys(on_preset):
     bindings = {}
     for i, name in enumerate(NAMES[:10]):
         bindings[f"<ctrl>+<alt>+{i}"] = (lambda n=name: on_preset(n))
+    if on_sound is not None:
+        for i in range(10):
+            bindings[f"<ctrl>+<shift>+{i}"] = (lambda k=i: on_sound(k - 1))  # 0 -> -1 = stop
     listener = keyboard.GlobalHotKeys(bindings)
     listener.start()
     return listener
 
 
-def run_gui(vc, device_text):
+def run_gui(vc, device_text, sb):
     import tkinter as tk
     from tkinter import ttk
 
@@ -130,13 +138,74 @@ def run_gui(vc, device_text):
         row=row + 9, column=0, sticky="w", pady=(10, 0)
     )
 
+    # ---- soundboard panel (right-hand column) ------------------------
+    board = ttk.Frame(frame, padding=(24, 0, 0, 0))
+    board.grid(row=0, column=1, rowspan=row + 10, sticky="nw")
+    ttk.Label(board, text="Soundboard", font=("Segoe UI", 11, "bold")).grid(row=0, column=0, sticky="w")
+    buttons = ttk.Frame(board)
+    buttons.grid(row=1, column=0, sticky="w", pady=(4, 0))
+    status = tk.StringVar()
+
+    def play_sound(index):
+        if index < 0:
+            sb.stop()
+        else:
+            sb.play(index)
+
+    def build_buttons():
+        for child in buttons.winfo_children():
+            child.destroy()
+        if not sb.clips:
+            ttk.Label(
+                buttons, foreground="#666", justify="left",
+                text="No sounds yet.\nPut .mp3 or .wav files in the\nsounds folder, then click Reload.",
+            ).grid(row=0, column=0, sticky="w")
+        for i, (name, _clip) in enumerate(sb.clips):
+            hint = f"  (Ctrl+Shift+{i + 1})" if i < 9 else ""
+            ttk.Button(buttons, text=f"{name}{hint}", width=34, command=lambda k=i: play_sound(k)).grid(
+                row=i, column=0, sticky="w", pady=1
+            )
+        note = f"{len(sb.clips)} sounds"
+        if sb.errors:
+            note += f", {len(sb.errors)} couldn't be read: " + "; ".join(sb.errors)[:200]
+        status.set(note)
+
+    def reload():
+        sb.reload()
+        build_buttons()
+
+    controls = ttk.Frame(board)
+    controls.grid(row=2, column=0, sticky="w", pady=(8, 0))
+    ttk.Button(controls, text="Stop sounds  (Ctrl+Shift+0)", command=sb.stop).grid(row=0, column=0, sticky="w")
+    ttk.Button(controls, text="Open sounds folder", command=lambda: open_folder(sb.folder)).grid(
+        row=1, column=0, sticky="w", pady=(4, 0)
+    )
+    ttk.Button(controls, text="Reload", command=reload).grid(row=1, column=1, sticky="w", padx=(4, 0), pady=(4, 0))
+    ttk.Label(board, text="Sound volume").grid(row=3, column=0, sticky="w", pady=(10, 0))
+    sound_volume = tk.DoubleVar(value=sb.volume * 100)
+    ttk.Scale(
+        board, from_=0, to=150, variable=sound_volume, length=220,
+        command=lambda v: setattr(sb, "volume", float(v) / 100),
+    ).grid(row=4, column=0, sticky="w")
+    ttk.Label(board, textvariable=status, foreground="#666", wraplength=260, justify="left").grid(
+        row=5, column=0, sticky="w", pady=(8, 0)
+    )
+    build_buttons()
+
     def tick():
         while not events.empty():
-            pick(events.get_nowait())
+            kind, value = events.get_nowait()
+            if kind == "preset":
+                pick(value)
+            else:
+                play_sound(value)
         meter["value"] = min(100, vc.level * 400)
         root.after(50, tick)
 
-    listener = start_hotkeys(events.put)
+    listener = start_hotkeys(
+        lambda name: events.put(("preset", name)),
+        lambda index: events.put(("sound", index)),
+    )
     tick()
     try:
         root.mainloop()
@@ -145,12 +214,19 @@ def run_gui(vc, device_text):
             listener.stop()
 
 
-def run_console(vc):
+def run_console(vc, sb):
     def announce(name):
         vc.set_preset(name)
         print(f"Voice: {name}")
 
-    listener = start_hotkeys(announce)
+    def sound(index):
+        if index < 0:
+            sb.stop()
+        else:
+            sb.play(index)
+
+    listener = start_hotkeys(announce, sound)
+    print(f"Soundboard: {len(sb.clips)} sounds from {sb.folder} (Ctrl+Shift+1..9, Ctrl+Shift+0 stops)")
     print("Running. Ctrl+Alt+0..9 switches voices, Ctrl+C quits.")
     for i, name in enumerate(NAMES):
         print(f"  Ctrl+Alt+{i}  {name}")
@@ -203,15 +279,16 @@ def main():
     )
     print(f"Mic: {sd.query_devices(in_idx)['name']}\n{device_text}")
 
-    vc = VoiceChanger(in_idx, out_idx, blocksize=args.blocksize)
+    sb = Soundboard(SAMPLERATE)
+    vc = VoiceChanger(in_idx, out_idx, blocksize=args.blocksize, soundboard=sb)
     vc.set_preset(args.preset)
     vc.start()
     print(f"Delay through this app: about {vc.latency_ms()} ms")
     try:
         if args.no_gui:
-            run_console(vc)
+            run_console(vc, sb)
         else:
-            run_gui(vc, device_text)
+            run_gui(vc, device_text, sb)
     finally:
         vc.stop()
 

@@ -49,6 +49,26 @@ app instead. Discord simply uses the virtual cable as your microphone.
 Tick **Let me hear myself** to hear the changed voice in your headphones
 (use headphones, or your speakers will echo into the mic).
 
+## Soundboard
+
+Friends in Discord hear the sounds mixed with your voice, and you hear them
+too if "Hear myself" is on.
+
+1. Start VoiceChanger.exe once. It makes a folder called **sounds** next to
+   it. Click **Open sounds folder** in the window to go there.
+2. Put sound files in it: .mp3, .wav, .ogg or .flac (up to 30 seconds each).
+3. Click **Reload**. Each sound gets a button.
+4. Click a button, or use the hotkeys, which work even while you're in a game:
+
+| Hotkey | Sound |
+|---|---|
+| Ctrl+Shift+1 to 9 | the first nine sounds, in name order |
+| Ctrl+Shift+0 | stop all sounds |
+
+To choose the order, start file names with a number, like `01 airhorn.mp3`.
+The **Sound volume** slider sets how loud sounds are next to your voice.
+Sounds stay on your PC: nothing is uploaded or recorded.
+
 ## If something is off
 
 - **"Couldn't find an output device named like 'CABLE Input'"**: VB-CABLE
@@ -74,3 +94,4 @@ the numbers (for example the semitones in `PitchShift`), and restart the app.
   library buffers about a second, which is too slow for a call. Reverb,
   filters, chorus and distortion come from `pedalboard` (by Spotify).
 - `app.py` is the window and the hotkeys.
+- `soundboard.py` loads the sounds folder and mixes playing sounds into your mic.

@@ -98,7 +98,7 @@ def find_monitor_device():
 
 
 class VoiceChanger:
-    def __init__(self, input_device, output_device, blocksize=480):
+    def __init__(self, input_device, output_device, blocksize=480, soundboard=None):
         self.input_device = input_device
         self.output_device = output_device
         self.blocksize = blocksize  # 480 samples = 10 ms at 48 kHz
@@ -107,6 +107,7 @@ class VoiceChanger:
         self.volume = 1.0
         self.level = 0.0  # mic level for the meter, 0..1
         self.monitor = False
+        self.soundboard = soundboard  # optional Soundboard mixed into the output
         self.monitor_device = None  # None = pick speakers/headphones automatically
         self._monitor_queue = collections.deque(maxlen=8)
         self._lock = threading.Lock()
@@ -137,6 +138,10 @@ class VoiceChanger:
         except Exception as exc:  # keep the stream alive, pass voice through
             print(f"Effect error: {exc}", file=sys.stderr)
             out = mono
+        if self.soundboard is not None:
+            clips = self.soundboard.mix(len(out))
+            if clips is not None:
+                out = np.tanh(out + clips).astype(np.float32)
         outdata[:] = out[:, np.newaxis]
         if self.monitor:
             self._monitor_queue.append(out.copy())
