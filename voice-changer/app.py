@@ -14,7 +14,7 @@ import time
 
 import sounddevice as sd
 
-from engine import VoiceChanger, find_devices, list_inputs
+from engine import VoiceChanger, find_devices, find_monitor_device, list_inputs, list_outputs
 from presets import OFF, PRESETS
 
 NAMES = [OFF] + list(PRESETS)  # index 0 = off, 1.. = presets
@@ -41,6 +41,7 @@ def run_gui(vc, device_text):
 
     events = queue.Queue()  # hotkeys arrive on another thread
     root = tk.Tk()
+    root.report_callback_exception = lambda *exc: show_error(f"Something went wrong:\n\n{exc[1]}")
     root.title("Discord voice changer")
     root.resizable(False, False)
     frame = ttk.Frame(root, padding=14)
@@ -73,17 +74,45 @@ def run_gui(vc, device_text):
     ).grid(row=row + 3, column=0, sticky="w")
 
     monitor = tk.BooleanVar(value=False)
+
+    def toggle_monitor():
+        try:
+            vc.set_monitor(monitor.get())
+        except Exception as exc:
+            monitor.set(False)
+            vc.monitor = False
+            show_error(f"Couldn't play to your headphones:\n\n{exc}")
+
     ttk.Checkbutton(
         frame, text="Let me hear myself (use headphones)", variable=monitor,
-        command=lambda: vc.set_monitor(monitor.get()),
+        command=toggle_monitor,
     ).grid(row=row + 4, column=0, sticky="w", pady=(10, 0))
 
-    ttk.Label(frame, text="Microphone").grid(row=row + 5, column=0, sticky="w", pady=(10, 0))
+    speakers = list_outputs()
+    speaker_names = [name for _, name in speakers]
+    first = find_monitor_device()
+    speaker = tk.StringVar(value=sd.query_devices(first)["name"] if first is not None and first >= 0 else "")
+    ttk.Label(frame, text="Hear myself on").grid(row=row + 5, column=0, sticky="w", pady=(4, 0))
+    speaker_box = ttk.Combobox(frame, values=speaker_names, textvariable=speaker, state="readonly", width=34)
+    speaker_box.grid(row=row + 6, column=0, sticky="w")
+
+    def change_speaker(_event=None):
+        index = speakers[speaker_names.index(speaker.get())][0]
+        try:
+            vc.set_monitor_device(index)
+        except Exception as exc:
+            monitor.set(False)
+            vc.monitor = False
+            show_error(f"Couldn't play to that device:\n\n{exc}")
+
+    speaker_box.bind("<<ComboboxSelected>>", change_speaker)
+
+    ttk.Label(frame, text="Microphone").grid(row=row + 7, column=0, sticky="w", pady=(10, 0))
     mics = list_inputs()
     mic_names = [name for _, name in mics]
     mic = tk.StringVar(value=sd.query_devices(vc.input_device)["name"])
     mic_box = ttk.Combobox(frame, values=mic_names, textvariable=mic, state="readonly", width=34)
-    mic_box.grid(row=row + 6, column=0, sticky="w")
+    mic_box.grid(row=row + 8, column=0, sticky="w")
 
     def change_mic(_event=None):
         index = mics[mic_names.index(mic.get())][0]
@@ -98,7 +127,7 @@ def run_gui(vc, device_text):
     mic_box.bind("<<ComboboxSelected>>", change_mic)
 
     ttk.Label(frame, text=device_text, foreground="#666", justify="left").grid(
-        row=row + 7, column=0, sticky="w", pady=(10, 0)
+        row=row + 9, column=0, sticky="w", pady=(10, 0)
     )
 
     def tick():

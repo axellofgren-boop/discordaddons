@@ -72,12 +72,29 @@ def list_inputs():
     ]
 
 
-def find_monitor_device():
-    """Your normal speakers or headphones, on the same audio system."""
+def list_outputs():
+    """Speakers and headphones (never the virtual cable), as (index, name)."""
     api = _wasapi_index() if sys.platform == "win32" else None
-    if api is not None:
-        return sd.query_hostapis(api)["default_output_device"]
-    return sd.default.device[1]
+    return [
+        (i, dev["name"])
+        for i, dev in enumerate(sd.query_devices())
+        if dev["max_output_channels"] > 0 and (api is None or dev["hostapi"] == api)
+        and "CABLE" not in dev["name"]
+    ]
+
+
+def find_monitor_device():
+    """Your normal speakers or headphones, on the same audio system.
+
+    Installing VB-CABLE can make the cable Windows' default output; playing
+    "hear myself" into the cable would be silent, so skip it.
+    """
+    api = _wasapi_index() if sys.platform == "win32" else None
+    default = sd.query_hostapis(api)["default_output_device"] if api is not None else sd.default.device[1]
+    if default is not None and default >= 0 and "CABLE" not in sd.query_devices(default)["name"]:
+        return default
+    outputs = list_outputs()
+    return outputs[0][0] if outputs else default
 
 
 class VoiceChanger:
@@ -90,6 +107,7 @@ class VoiceChanger:
         self.volume = 1.0
         self.level = 0.0  # mic level for the meter, 0..1
         self.monitor = False
+        self.monitor_device = None  # None = pick speakers/headphones automatically
         self._monitor_queue = collections.deque(maxlen=8)
         self._lock = threading.Lock()
         self._stream = None
@@ -159,7 +177,7 @@ class VoiceChanger:
     def set_monitor(self, on):
         self.monitor = on
         if on and self._monitor_stream is None:
-            device = find_monitor_device()
+            device = self.monitor_device if self.monitor_device is not None else find_monitor_device()
             channels = min(2, sd.query_devices(device)["max_output_channels"])
             self._monitor_queue.clear()
             self._monitor_stream = sd.OutputStream(
@@ -177,6 +195,14 @@ class VoiceChanger:
             self._monitor_stream.stop()
             self._monitor_stream.close()
             self._monitor_stream = None
+
+    def set_monitor_device(self, index):
+        """Switch which headphones "hear myself" plays on."""
+        was_on = self.monitor
+        self.set_monitor(False)
+        self.monitor_device = index
+        if was_on:
+            self.set_monitor(True)
 
     def latency_ms(self):
         if self._stream is None:

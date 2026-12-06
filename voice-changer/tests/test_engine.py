@@ -56,3 +56,29 @@ def test_monitor_queue_gets_audio_when_on():
     out = np.zeros((480, 2), dtype=np.float32)
     vc._monitor_callback(out, 480, None, None)
     assert np.max(np.abs(out)) > 0
+
+
+def test_monitor_device_switch_keeps_choice():
+    vc = VoiceChanger(0, 1)
+    vc.set_monitor_device(5)  # monitor is off, so nothing opens
+    assert vc.monitor_device == 5 and vc.monitor is False
+
+
+def test_hear_myself_skips_the_cable_when_it_is_the_windows_default(monkeypatch):
+    import engine
+
+    devices = [
+        {"name": "Microphone", "max_input_channels": 2, "max_output_channels": 0, "hostapi": 0},
+        {"name": "Headphones", "max_input_channels": 0, "max_output_channels": 2, "hostapi": 0},
+        {"name": "CABLE Input (VB-Audio Virtual Cable)", "max_input_channels": 0, "max_output_channels": 2, "hostapi": 0},
+    ]
+    api = {"name": "Windows WASAPI", "default_input_device": 0, "default_output_device": 2}
+    fake = types.SimpleNamespace(
+        query_devices=lambda i=None: devices if i is None else devices[i],
+        query_hostapis=lambda i=None: [api] if i is None else api,
+        default=types.SimpleNamespace(device=(0, 2)),
+    )
+    monkeypatch.setattr(engine, "sd", fake)
+    monkeypatch.setattr(engine.sys, "platform", "win32")
+    assert engine.find_monitor_device() == 1
+    assert [name for _, name in engine.list_outputs()] == ["Headphones"]
