@@ -82,10 +82,12 @@ Sounds stay on your PC: nothing is uploaded or recorded.
    (this uses Windows 10/11's per-app capture; if it can't, the app says so
    and hears your whole headset instead). The last 30 seconds are kept **in
    memory only**, unless you pick a time under **Save to disk**.
-2. **Clip it**: click **Clip it** and give the clip a name, or press
-   **Ctrl+Shift+C** in any game (it's saved with the time as its name).
-3. **Your clips**: pick a clip to **Hear it** (only you), **Play in call**,
-   **Rename** or **Delete** it. **Cut from recordings...** lets you pick a part
+2. **Clip it**: click **Clip it**. A window shows the sound wave: drag across
+   the part you want to keep (or keep it all), press **Hear it** to check,
+   name it and click **Save clip**. In a game, press **Ctrl+Shift+C** instead:
+   it's saved straight away with the time as its name, and you trim it later.
+3. **Your clips**: pick a clip to **Hear it** (only you), **Trim** it,
+   **Play in call**, **Rename** or **Delete** it. **Cut from recordings...** lets you pick a part
    of what was saved to disk. **Clear memory** empties the memory and, if you
    say so, deletes the recordings on disk; your saved clips stay.
 

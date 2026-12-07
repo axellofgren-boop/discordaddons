@@ -139,6 +139,109 @@ class TileGrid(tk.Frame):
         self._layout()
 
 
+def trim_dialog(root, scale, audio, samplerate, devices, name, title="Save clip", save_text="Save clip"):
+    """Shows the sound wave of a clip; drag across it to keep only that part.
+    Returns (name, audio to keep), or None if cancelled."""
+    win = tk.Toplevel(root, bg=BG)
+    win.title(title)
+    win.transient(root)
+    win.geometry(f"{int(720 * scale)}x{int(380 * scale)}")
+    win.minsize(int(480 * scale), int(320 * scale))
+    pad = int(12 * scale)
+    total = len(audio) / samplerate
+    state = {"start": 0.0, "end": 0.0, "anchor": None}
+    result = {"value": None}
+
+    tk.Label(win, text="Pick the part to keep", bg=BG, fg=TEXT, font=font(13, True)).pack(
+        anchor="w", padx=pad, pady=(pad, 0))
+    help_text = tk.StringVar(value=f"Drag across the wave to choose. If you don't pick anything, all "
+                                   f"{total:.1f} seconds are kept.")
+    tk.Label(win, textvariable=help_text, bg=BG, fg=MUTED, font=font(9)).pack(anchor="w", padx=pad, pady=(2, 6))
+    bottom = tk.Frame(win, bg=BG)
+    bottom.pack(side="bottom", fill="x", padx=pad, pady=pad)
+    buttons = tk.Frame(win, bg=BG)
+    buttons.pack(side="bottom", fill="x", padx=pad, pady=(8, 0))
+    wave = tk.Canvas(win, bg=PANEL, highlightthickness=0, cursor="crosshair", height=int(120 * scale))
+    wave.pack(fill="both", expand=True, padx=pad)
+    value = tk.StringVar(value=name)
+
+    def picked():
+        if state["end"] - state["start"] >= 0.1:
+            return audio[int(state["start"] * samplerate): int(state["end"] * samplerate)]
+        return audio
+
+    def draw():
+        wave.delete("all")
+        w, h = max(1, wave.winfo_width()), max(1, wave.winfo_height())
+        if state["end"] > state["start"]:
+            x0, x1 = state["start"] / total * w, state["end"] / total * w
+            wave.create_rectangle(x0, 0, x1, h, fill="#4a2a3a", width=0)
+            wave.create_line(x0, 0, x0, h, fill=VOICE, width=2)
+            wave.create_line(x1, 0, x1, h, fill=VOICE, width=2)
+        if len(audio):
+            step = max(1, len(audio) // w)
+            usable = step * (len(audio) // step)
+            peaks = np.abs(audio[:usable]).reshape(-1, step).max(axis=1)
+            peaks = peaks / max(float(peaks.max()), 1e-6)
+            mid = h / 2
+            for x, p in enumerate(peaks[:w]):
+                inside = state["start"] <= x / w * total <= state["end"]
+                wave.create_line(x, mid - p * mid * 0.9, x, mid + p * mid * 0.9,
+                                 fill=VOICE if inside and state["end"] > state["start"] else SOUND)
+        for second in range(0, int(total) + 1, 5 if total > 12 else 1):
+            x = second / total * w if total else 0
+            wave.create_text(x + 3, h - 3, text=f"{second}s", anchor="sw", fill=MUTED, font=font(8))
+
+    def to_seconds(x):
+        return min(total, max(0.0, x / max(1, wave.winfo_width()) * total))
+
+    def press(event):
+        state["anchor"] = to_seconds(event.x)
+        state["start"] = state["end"] = state["anchor"]
+        draw()
+
+    def drag(event):
+        if state["anchor"] is None:
+            return
+        state["start"], state["end"] = sorted((state["anchor"], to_seconds(event.x)))
+        length = state["end"] - state["start"]
+        help_text.set(f"Keeping {state['start']:.1f} s to {state['end']:.1f} s ({length:.1f} seconds). "
+                      "Drag again to change it.")
+        draw()
+
+    def done(keep):
+        devices["stop_preview"]()
+        if keep:
+            result["value"] = (value.get().strip() or name, picked())
+        win.destroy()
+
+    wave.bind("<Button-1>", press)
+    wave.bind("<B1-Motion>", drag)
+    wave.bind("<Configure>", lambda _e: draw())
+    ttk.Button(buttons, text="Hear it", command=lambda: devices["preview"](picked())).pack(side="left")
+    ttk.Button(buttons, text="Stop", command=devices["stop_preview"]).pack(side="left", padx=(6, 0))
+
+    def keep_all():
+        state["start"] = state["end"] = 0.0
+        help_text.set(f"Keeping all {total:.1f} seconds. Drag across the wave to pick a part.")
+        draw()
+
+    ttk.Button(buttons, text="Keep all", command=keep_all).pack(side="left", padx=(6, 0))
+    tk.Label(bottom, text="Name", bg=BG, fg=TEXT, font=font(10)).pack(side="left", padx=(0, 8))
+    entry = ttk.Entry(bottom, textvariable=value, width=28, font=font(11))
+    entry.pack(side="left")
+    entry.select_range(0, "end")
+    entry.focus_set()
+    ttk.Button(bottom, text=save_text, style="Accent.TButton", command=lambda: done(True)).pack(side="right")
+    ttk.Button(bottom, text="Cancel", command=lambda: done(False)).pack(side="right", padx=(0, 6))
+    win.bind("<Return>", lambda _e: done(True))
+    win.bind("<Escape>", lambda _e: done(False))
+    win.protocol("WM_DELETE_WINDOW", lambda: done(False))
+    win.grab_set()
+    root.wait_window(win)
+    return result["value"]
+
+
 def open_cutter(root, scale, folder, sb, devices, replay_state, on_saved):
     """A window to pick a recording, select a part and save it as a sound."""
     win = tk.Toplevel(root, bg=BG)
@@ -561,7 +664,8 @@ def run_gui(vc, device_text, sb, devices):
     panel_label(step1, "Save to disk", row=1, column=1, sticky="w", padx=(0, 8))
     keep_box = ttk.Combobox(step1, values=list(keep_choices), textvariable=keep, state="readonly", width=34)
     keep_box.grid(row=1, column=2, sticky="w", pady=2)
-    status_dot = panel_label(step1, var=listen_status, muted=False, row=2, column=0, columnspan=3, sticky="w",
+    ttk.Button(step1, text="Clear memory", command=lambda: forget()).grid(row=0, column=3, sticky="e")
+    status_dot = panel_label(step1, var=listen_status, muted=False, row=2, column=0, columnspan=4, sticky="w",
                              pady=(8, 0))
 
     # 2. Clip it
@@ -575,7 +679,7 @@ def run_gui(vc, device_text, sb, devices):
         step2, from_=3, to=30, variable=clip_seconds, length=int(200 * scale), style="Sound.Horizontal.TScale",
         command=lambda v: length_text.set(f"Saves the last {round(float(v))} seconds"),
     ).grid(row=0, column=2, sticky="w", padx=(10, 0))
-    panel_label(step2, "Or press Ctrl+Shift+C anywhere, even in a game. You can name it below afterwards.",
+    panel_label(step2, "You then pick the exact part to keep. In a game, press Ctrl+Shift+C and trim it later.",
                 row=1, column=1, columnspan=2, sticky="w")
 
     # 3. Your clips
@@ -652,6 +756,26 @@ def run_gui(vc, device_text, sb, devices):
         reload_sounds()
         clip_note.set(f"Deleted \"{name}\".")
 
+    def trim_selected():
+        index = selected_clip()
+        if index is None:
+            return
+        name, audio, path = sb.recorded[index]
+        answer = trim_dialog(root, scale, audio, sb.samplerate, devices, name, title="Trim clip", save_text="Save")
+        if answer is None:
+            return
+        new_name, part = answer
+        try:
+            new_path = recorder.save_selection(part, sb.samplerate, sb.clips_folder, f"{new_name} (trimmed)")
+            path.unlink()
+            new_path = recorder.rename_clip(new_path, new_name)
+        except OSError as exc:
+            clip_note.set(f"Couldn't save it: {exc}")
+            return
+        reload_sounds()
+        fill_clip_list(new_path)
+        clip_note.set(f"Trimmed \"{new_path.stem}\" to {len(part) / sb.samplerate:.1f} seconds.")
+
     def hear_selected():
         index = selected_clip()
         if index is not None:
@@ -664,47 +788,17 @@ def run_gui(vc, device_text, sb, devices):
 
     for text, command in (
         ("Hear it", hear_selected),
+        ("Trim", trim_selected),
         ("Play in call", send_selected),
         ("Delete", delete_selected),
         ("Cut from recordings...", lambda: open_cutter(
             root, scale, rec_folder, sb, devices, replay_state, lambda path: (reload_sounds(), fill_clip_list(path))
         )),
-        ("Clear memory", lambda: forget()),
     ):
-        side = "right" if text in ("Clear memory", "Cut from recordings...") else "left"
+        side = "right" if text == "Cut from recordings..." else "left"
         ttk.Button(clip_buttons, text=text, command=command).pack(side=side, padx=(0, 6) if side == "left" else (6, 0))
     clip_list.bind("<<ListboxSelect>>", on_select)
     clip_list.bind("<Double-Button-1>", lambda _e: hear_selected())
-
-    def ask_name(initial):
-        """A small dark dialog asking for a clip name. None if cancelled."""
-        box = tk.Toplevel(root, bg=PANEL)
-        box.title("Name your clip")
-        box.transient(root)
-        box.resizable(False, False)
-        result = {"name": None}
-        value = tk.StringVar(value=initial)
-        tk.Label(box, text="Name your clip", bg=PANEL, fg=TEXT, font=font(12, True)).pack(
-            anchor="w", padx=card_pad, pady=(card_pad, 6))
-        entry = ttk.Entry(box, textvariable=value, width=32, font=font(11))
-        entry.pack(padx=card_pad, fill="x")
-        entry.select_range(0, "end")
-        entry.focus_set()
-        row = tk.Frame(box, bg=PANEL)
-        row.pack(fill="x", padx=card_pad, pady=card_pad)
-
-        def done(keep_it):
-            if keep_it:
-                result["name"] = value.get().strip() or initial
-            box.destroy()
-
-        ttk.Button(row, text="Save clip", style="Accent.TButton", command=lambda: done(True)).pack(side="right")
-        ttk.Button(row, text="Don't save", command=lambda: done(False)).pack(side="right", padx=(0, 6))
-        box.bind("<Return>", lambda _e: done(True))
-        box.bind("<Escape>", lambda _e: done(False))
-        box.grab_set()
-        root.wait_window(box)
-        return result["name"]
 
     def start_replay():
         stop_replay()
@@ -788,10 +882,15 @@ def run_gui(vc, device_text, sb, devices):
         audio = replay.last(clip_seconds.get())  # grab it before the dialog, so the moment isn't lost
         name = recorder.default_clip_name()
         if ask:
-            name = ask_name(name)
-            if name is None:
+            audio = recorder.trim_silence(audio, replay.samplerate)
+            if len(audio) < replay.samplerate // 4:
+                clip_note.set("That was silent, so nothing was saved.")
+                return
+            answer = trim_dialog(root, scale, audio, replay.samplerate, devices, name)
+            if answer is None:
                 clip_note.set("Not saved.")
                 return
+            name, audio = answer
         path = recorder.save_clip(audio, replay.samplerate, sb.clips_folder, name)
         if path is None:
             clip_note.set("That was silent, so nothing was saved.")
@@ -801,7 +900,7 @@ def run_gui(vc, device_text, sb, devices):
         if ask:
             clip_note.set(f"Saved \"{path.stem}\". It's in Soundboard > Clips.")
         else:
-            clip_note.set(f"Saved \"{path.stem}\". Type a better name above and click Rename.")
+            clip_note.set(f"Saved \"{path.stem}\". Click Trim to keep only the part you want and name it.")
 
     def forget():
         files = recorder.list_recordings(rec_folder)
