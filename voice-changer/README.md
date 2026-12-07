@@ -91,7 +91,7 @@ last 10 minutes, hour or 3 hours (or everything until you clear it). Older
 files are deleted automatically. Click **Cut a clip...** to open a recording,
 drag across the wave to pick a part (up to 30 s), press **Play** to hear it in
 your headphones, then type a name and click **Save to soundboard**. An hour
-takes roughly 150 MB. **Clear memory** asks whether to delete the recording
+takes about 200 MB. **Clear memory** asks whether to delete the recording
 files too.
 
 Nothing is kept or saved while Instant replay is off, and switching it off
