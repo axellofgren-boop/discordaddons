@@ -3,7 +3,8 @@
 Put .mp3, .wav, .ogg or .flac files in the "sounds" folder next to the app.
 They are sorted by name: the first nine get Ctrl+Shift+1..9, and
 Ctrl+Shift+0 stops all sounds. Name files like "01 airhorn.mp3" to pick
-the order.
+the order. Clips you record go in the "Clips" folder inside it and show up
+as their own category, newest first.
 """
 
 import os
@@ -17,7 +18,8 @@ from pedalboard.io import AudioFile
 from paths import app_folder
 
 EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac"}
-MAX_SECONDS = 30  # longer files are cut, so one file can't hog the mic
+MAX_SECONDS = 30
+CLIPS = "Clips"  # sub-folder for recorded clips  # longer files are cut, so one file can't hog the mic
 
 
 def sounds_folder() -> Path:
@@ -43,26 +45,42 @@ class Soundboard:
     def __init__(self, samplerate: int, folder: Path | None = None):
         self.samplerate = samplerate
         self.folder = folder or sounds_folder()
+        self.clips_folder = self.folder / CLIPS
+        self.clips_folder.mkdir(exist_ok=True)
         self.volume = 0.8
-        self.clips: list[tuple[str, np.ndarray]] = []
+        self.clips: list[tuple[str, np.ndarray]] = []  # your sounds (hotkeys 1-9)
+        self.recorded: list[tuple[str, np.ndarray, Path]] = []  # recorded clips, newest first
         self.errors: list[str] = []
         self._playing: list[list] = []  # [clip, position]
         self._lock = threading.Lock()
         self.reload()
 
-    def reload(self):
-        clips, errors = [], []
-        for path in sorted(self.folder.iterdir(), key=lambda p: p.name.lower()):
-            if path.suffix.lower() not in EXTENSIONS:
+    def _load_folder(self, paths, errors):
+        loaded = []
+        for path in paths:
+            if not path.is_file() or path.suffix.lower() not in EXTENSIONS:
                 continue
             try:
-                clips.append((path.stem, load_clip(path, self.samplerate)))
+                loaded.append((path.stem, load_clip(path, self.samplerate), path))
             except Exception as exc:  # a broken file shouldn't stop the others
                 errors.append(f"{path.name}: {exc}")
+        return loaded
+
+    def reload(self):
+        errors = []
+        self.clips_folder.mkdir(exist_ok=True)
+        sounds = self._load_folder(sorted(self.folder.iterdir(), key=lambda p: p.name.lower()), errors)
+        newest = sorted(self.clips_folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+        recorded = self._load_folder(newest, errors)
         with self._lock:
-            self.clips = clips
+            self.clips = [(name, audio) for name, audio, _path in sounds]
+            self.recorded = recorded
             self._playing = []
         self.errors = errors
+
+    def play_audio(self, audio: np.ndarray):
+        with self._lock:
+            self._playing.append([audio, 0])
 
     def play(self, index: int):
         if 0 <= index < len(self.clips):

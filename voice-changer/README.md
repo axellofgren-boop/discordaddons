@@ -75,30 +75,25 @@ To choose the order, start file names with a number, like `01 airhorn.mp3`.
 The **Sound volume** slider sets how loud sounds are next to your voice.
 Sounds stay on your PC: nothing is uploaded or recorded.
 
-### Clip funny moments (instant replay)
+### Clip funny moments (Clips tab)
 
-Tick **Instant replay** on the Soundboard tab. From then on the app keeps the
-last 30 seconds of what you hear (picked under **Hear from**, normally your
-headphones) plus your own voice, **in memory only**. When something funny
-happens, press **Clip it** or **Ctrl+Shift+C**: the last few seconds (set with
-**Clip length**) are saved as a .wav in the sounds folder and get a button
-right away. Quiet bits at the start and end are cut off. Rename the file in
-the sounds folder and click Reload to give it a nicer name.
+1. **Listen**: click **Start listening**. "Listen to" is **Discord only** by
+   default, so clips have your friends and you, but not your game or music
+   (this uses Windows 10/11's per-app capture; if it can't, the app says so
+   and hears your whole headset instead). The last 30 seconds are kept **in
+   memory only**, unless you pick a time under **Save to disk**.
+2. **Clip it**: click **Clip it** and give the clip a name, or press
+   **Ctrl+Shift+C** in any game (it's saved with the time as its name).
+3. **Your clips**: pick a clip to **Hear it** (only you), **Play in call**,
+   **Rename** or **Delete** it. **Cut from recordings...** lets you pick a part
+   of what was saved to disk. **Clear memory** empties the memory and, if you
+   say so, deletes the recordings on disk; your saved clips stay.
 
-**Keep on disk** (off by default) also saves what replay hears to the
-**recordings** folder next to the app, in 5-minute .flac files, keeping the
-last 10 minutes, hour or 3 hours (or everything until you clear it). Older
-files are deleted automatically. Click **Cut a clip...** to open a recording,
-drag across the wave to pick a part (up to 30 s), press **Play** to hear it in
-your headphones, then type a name and click **Save to soundboard**. An hour
-takes about 200 MB. **Clear memory** asks whether to delete the recording
-files too.
-
-Nothing is kept or saved while Instant replay is off, and switching it off
-throws the memory away. **Clear memory** empties it while replay stays on.
-The memory is your PC's RAM (about 6 MB) and never grows: running it for
-hours still only keeps the last 30 seconds. Ask your friends if they're OK with their voices
-ending up on your soundboard.
+Clips are .wav files in `sounds\Clips` and show up on the Soundboard tab under
+**Clips**, separate from **My sounds**. Recordings on disk are 5-minute .flac
+files in `recordings`, about 200 MB an hour, and old ones are deleted
+automatically. Nothing is kept while you're not listening. Ask your friends
+if they're OK with being clipped.
 
 ## If something is off
 
@@ -134,6 +129,7 @@ the numbers (for example the semitones in `PitchShift`), and restart the app.
   filters, chorus and distortion come from `pedalboard` (by Spotify).
 - `app.py` starts everything; `gui.py` is the window; `hotkeys.py` the hotkeys.
 - `custom_voices.py` turns the Make a voice sliders into effects and saves them.
-- `recorder.py` is instant replay: a 30-second memory buffer fed by Windows'
-  loopback of your headphones (via the `soundcard` library) and your voice.
+- `recorder.py` is instant replay: a 30-second memory buffer fed by your voice
+  and either your headphones (`soundcard` library) or one app.
+- `app_capture.py` hears one app (Discord) with Windows' process loopback, via `comtypes`.
 - `soundboard.py` loads the sounds folder and mixes playing sounds into your mic.

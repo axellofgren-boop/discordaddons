@@ -21,6 +21,7 @@ from engine import SAMPLERATE, VoiceChanger, find_devices, find_monitor_device, 
 from gui import run_gui, show_error
 from hotkeys import NAMES, start_hotkeys
 from presets import OFF
+import app_capture
 import recorder
 from soundboard import Soundboard, open_folder
 
@@ -80,6 +81,8 @@ def gui_devices(vc):
         "preview": lambda audio: sd.play(audio, SAMPLERATE, device=headphones()),
         "stop_preview": sd.stop,
         "list_loopbacks": safe(recorder.list_loopbacks, []),
+        "discord_pid": safe(app_capture.discord_pid, None),
+        "app_listener": app_capture.AppListener,
         "default_loopback": safe(recorder.default_loopback, ""),
     }
 

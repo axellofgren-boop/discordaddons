@@ -257,9 +257,9 @@ def open_cutter(root, scale, folder, sb, devices, replay_state, on_saved):
         part = selection()
         if part is None:
             return
-        path = recorder.save_selection(part, sr, sb.folder, name.get())
-        on_saved()
-        picked.set(f"Saved \"{path.stem}\" to the soundboard.")
+        path = recorder.save_selection(part, sr, sb.clips_folder, name.get() or recorder.default_clip_name())
+        on_saved(path)
+        picked.set(f"Saved \"{path.stem}\" to Soundboard > Clips.")
 
     wave.bind("<Button-1>", press)
     wave.bind("<B1-Motion>", drag)
@@ -271,7 +271,7 @@ def open_cutter(root, scale, folder, sb, devices, replay_state, on_saved):
     save_row.grid(row=4, column=1, sticky="ew", pady=(8, 0))
     ttk.Label(save_row, text="Name").pack(side="left", padx=(0, 6))
     ttk.Entry(save_row, textvariable=name, width=22, font=font(10)).pack(side="left")
-    ttk.Button(save_row, text="Save to soundboard", style="Accent.TButton", command=save).pack(side="left", padx=(6, 0))
+    ttk.Button(save_row, text="Save as clip", style="Accent.TButton", command=save).pack(side="left", padx=(6, 0))
     bottom = ttk.Frame(top)
     bottom.grid(row=4, column=0, sticky="w", pady=(8, 0))
     ttk.Button(bottom, text="Refresh", command=refresh).pack(side="left")
@@ -347,7 +347,7 @@ def run_gui(vc, device_text, sb, devices):
     root.title("Voice changer")
     root.configure(bg=BG)
     scale = root.winfo_fpixels("1i") / 96
-    root.geometry(f"{int(820 * scale)}x{int(640 * scale)}")
+    root.geometry(f"{int(840 * scale)}x{int(720 * scale)}")
     root.minsize(int(460 * scale), int(460 * scale))
     style_ttk(root)
     pad = int(14 * scale)
@@ -420,23 +420,120 @@ def run_gui(vc, device_text, sb, devices):
     board_tab = ttk.Frame(tabs, padding=(0, pad, 0, 0))
     tabs.add(board_tab, text="Soundboard")
     tools = ttk.Frame(board_tab)
-    tools.pack(fill="x", pady=(0, 6))
+    tools.pack(fill="x", pady=(0, 8))
     ttk.Button(tools, text="Stop all  (Ctrl+Shift+0)", style="Stop.TButton", command=sb.stop).pack(side="left")
-    ttk.Button(tools, text="Open sounds folder", command=lambda: devices["open_folder"](sb.folder)).pack(
-        side="left", padx=(6, 0)
-    )
-    ttk.Button(tools, text="Reload", command=lambda: reload_sounds()).pack(side="left", padx=(6, 0))
     sound_volume = tk.DoubleVar(value=sb.volume * 100)
     ttk.Scale(
         tools, from_=0, to=150, variable=sound_volume, length=int(140 * scale), style="Sound.Horizontal.TScale",
         command=lambda v: setattr(sb, "volume", float(v) / 100),
     ).pack(side="right")
     ttk.Label(tools, text="Sound volume", style="Muted.TLabel").pack(side="right", padx=(0, 6))
-    # Instant replay: off until she ticks it; memory only until "Clip it".
-    clip_row = tk.Frame(board_tab, bg=PANEL)
-    clip_row.pack(fill="x", pady=(0, 8))
-    clip_pad = int(10 * scale)
-    replay_on = tk.BooleanVar(value=False)
+
+    # Category switch: "My sounds" and "Clips"
+    switch = tk.Frame(board_tab, bg=BG)
+    switch.pack(fill="x", pady=(0, 6))
+    category = tk.StringVar(value="sounds")
+    pills = {}
+
+    def pill(key):
+        label = tk.Label(switch, bg=TILE, fg=TEXT, font=font(10, True), padx=int(14 * scale), pady=int(6 * scale),
+                         cursor="hand2")
+        label.pack(side="left", padx=(0, 6))
+        label.bind("<Button-1>", lambda _e: show_category(key))
+        pills[key] = label
+
+    pill("sounds")
+    pill("clips")
+    folder_link = ttk.Button(switch, text="Open folder", command=lambda: devices["open_folder"](
+        sb.folder if category.get() == "sounds" else sb.clips_folder))
+    folder_link.pack(side="right")
+    ttk.Button(switch, text="Reload", command=lambda: reload_sounds()).pack(side="right", padx=(0, 6))
+    sound_status = tk.StringVar()
+    ttk.Label(board_tab, textvariable=sound_status, style="Muted.TLabel", wraplength=int(640 * scale)).pack(
+        anchor="w", pady=(0, 6)
+    )
+    sound_grid = TileGrid(board_tab, scale)
+    sound_grid.pack(fill="both", expand=True)
+
+    def play_sound(index):
+        """Hotkeys and My sounds tiles: index into your sounds; -1 stops."""
+        if index < 0:
+            sb.stop()
+            return
+        sb.play(index)
+        if category.get() == "sounds" and index < len(sound_grid.tiles):
+            sound_grid.tiles[index].flash()
+
+    def play_recorded(index):
+        if index < len(sb.recorded):
+            sb.play_audio(sb.recorded[index][1])
+            if category.get() == "clips" and index < len(sound_grid.tiles):
+                sound_grid.tiles[index].flash()
+
+    def show_category(key):
+        category.set(key)
+        build_sound_tiles()
+
+    def build_sound_tiles():
+        key = category.get()
+        pills["sounds"].configure(text=f"My sounds  {len(sb.clips)}")
+        pills["clips"].configure(text=f"Clips  {len(sb.recorded)}")
+        for name, label in pills.items():
+            label.configure(bg=SOUND if name == key else TILE)
+        tiles = []
+        if key == "sounds":
+            for i, (name, clip) in enumerate(sb.clips):
+                seconds = len(clip) / sb.samplerate
+                hint = (f"Ctrl+Shift+{i + 1}   " if i < 9 else "") + f"{seconds:.1f} s"
+                tiles.append(Tile(sound_grid.inner, name, hint, SOUND, lambda k=i: play_sound(k), scale))
+            if not sb.clips:
+                note = "No sounds yet. Click Open folder, drop in .mp3 or .wav files, then click Reload."
+            else:
+                note = "Click to play into the call. Ctrl+Shift+1 to 9 play the first nine, in name order."
+        else:
+            for i, (name, clip, _path) in enumerate(sb.recorded):
+                hint = f"{len(clip) / sb.samplerate:.1f} s"
+                tiles.append(Tile(sound_grid.inner, name, hint, SOUND, lambda k=i: play_recorded(k), scale))
+            if not sb.recorded:
+                note = "No clips yet. Record them on the Clips tab."
+            else:
+                note = "Your recorded clips, newest first. Rename or delete them on the Clips tab."
+        if sb.errors:
+            note += f"  {len(sb.errors)} file(s) couldn't be read: " + "; ".join(sb.errors)[:200]
+        sound_status.set(note)
+        sound_grid.set_tiles(tiles)
+
+    def reload_sounds():
+        sb.reload()
+        build_sound_tiles()
+        fill_clip_list()
+
+    # ---- Clips tab -----------------------------------------------------
+    # Replay is off until she starts it; memory only unless Keep on disk.
+    clips_tab = ttk.Frame(tabs, padding=(0, pad, 0, 0))
+    tabs.add(clips_tab, text="Clips")
+    clips_tab.columnconfigure(0, weight=1)
+    clips_tab.rowconfigure(2, weight=1)
+    card_pad = int(12 * scale)
+
+    def card(row, number, title, expand=False):
+        frame = tk.Frame(clips_tab, bg=PANEL)
+        frame.grid(row=row, column=0, sticky="nsew" if expand else "ew", pady=(0, 8))
+        head = tk.Frame(frame, bg=PANEL)
+        head.pack(fill="x", padx=card_pad, pady=(card_pad, 6))
+        tk.Label(head, text=number, bg=SOUND, fg=TEXT, font=font(10, True), width=2).pack(side="left")
+        tk.Label(head, text=title, bg=PANEL, fg=TEXT, font=font(12, True)).pack(side="left", padx=(8, 0))
+        body = tk.Frame(frame, bg=PANEL)
+        body.pack(fill="both", expand=True, padx=card_pad, pady=(0, card_pad))
+        return body
+
+    def panel_label(parent, text=None, var=None, muted=True, **grid):
+        label = tk.Label(parent, text=text, textvariable=var, bg=PANEL, fg=MUTED if muted else TEXT,
+                         font=font(9 if muted else 10), anchor="w", justify="left")
+        label.grid(**grid)
+        return label
+
+    DISCORD_ONLY = "Discord only (recommended)"
     replay_state = {"listener": None, "disk": None}
     rec_folder = recorder.recordings_folder()
     keep_choices = {
@@ -447,23 +544,206 @@ def run_gui(vc, device_text, sb, devices):
         "Until I clear it": 10**9,
     }
     keep = tk.StringVar(value="No, memory only")
+    listen_choices = [DISCORD_ONLY] + [f"Everything on {name}" for name in devices["list_loopbacks"]()]
+    listen = tk.StringVar(value=DISCORD_ONLY)
     clip_seconds = tk.DoubleVar(value=10)
-    clip_status = tk.StringVar(value="Off. Nothing is being kept.")
-    loopbacks = devices["list_loopbacks"]()
-    heard = tk.StringVar(value=devices["default_loopback"]())
+    listen_status = tk.StringVar(value="Not listening. Nothing is being kept.")
+
+    # 1. Listen
+    step1 = card(0, "1", "Listen")
+    step1.columnconfigure(2, weight=1)
+    listen_button = ttk.Button(step1, text="Start listening", style="Accent.TButton", width=16,
+                               command=lambda: toggle_replay())
+    listen_button.grid(row=0, column=0, rowspan=2, sticky="w", padx=(0, card_pad))
+    panel_label(step1, "Listen to", row=0, column=1, sticky="w", padx=(0, 8))
+    listen_box = ttk.Combobox(step1, values=listen_choices, textvariable=listen, state="readonly", width=34)
+    listen_box.grid(row=0, column=2, sticky="w", pady=2)
+    panel_label(step1, "Save to disk", row=1, column=1, sticky="w", padx=(0, 8))
+    keep_box = ttk.Combobox(step1, values=list(keep_choices), textvariable=keep, state="readonly", width=34)
+    keep_box.grid(row=1, column=2, sticky="w", pady=2)
+    status_dot = panel_label(step1, var=listen_status, muted=False, row=2, column=0, columnspan=3, sticky="w",
+                             pady=(8, 0))
+
+    # 2. Clip it
+    step2 = card(1, "2", "Clip a funny moment")
+    ttk.Button(step2, text="Clip it", style="Accent.TButton", width=16, command=lambda: clip_it(ask=True)).grid(
+        row=0, column=0, rowspan=2, sticky="w", padx=(0, card_pad)
+    )
+    length_text = tk.StringVar(value="Saves the last 10 seconds")
+    panel_label(step2, var=length_text, muted=False, row=0, column=1, sticky="w")
+    ttk.Scale(
+        step2, from_=3, to=30, variable=clip_seconds, length=int(200 * scale), style="Sound.Horizontal.TScale",
+        command=lambda v: length_text.set(f"Saves the last {round(float(v))} seconds"),
+    ).grid(row=0, column=2, sticky="w", padx=(10, 0))
+    panel_label(step2, "Or press Ctrl+Shift+C anywhere, even in a game. You can name it below afterwards.",
+                row=1, column=1, columnspan=2, sticky="w")
+
+    # 3. Your clips
+    step3 = card(2, "3", "Your clips", expand=True)
+    step3.columnconfigure(0, weight=1)
+    step3.rowconfigure(0, weight=1)
+    clip_list = tk.Listbox(step3, bg=BG, fg=TEXT, selectbackground=SOUND, highlightthickness=0, bd=0,
+                           font=font(10), activestyle="none", exportselection=False, height=5)
+    clip_list.grid(row=0, column=0, columnspan=2, sticky="nsew")
+    clip_buttons = tk.Frame(step3, bg=PANEL)
+    clip_buttons.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+    rename_row = tk.Frame(step3, bg=PANEL)
+    rename_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+    clip_name = tk.StringVar()
+    panel_label(rename_row, "Name", muted=False, row=0, column=0, sticky="w", padx=(0, 8))
+    name_entry = ttk.Entry(rename_row, textvariable=clip_name, width=28, font=font(10))
+    name_entry.grid(row=0, column=1, sticky="w")
+    ttk.Button(rename_row, text="Rename", command=lambda: rename_selected()).grid(row=0, column=2, padx=(6, 0))
+    clip_note = tk.StringVar()
+    panel_label(step3, var=clip_note, row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    name_entry.bind("<Return>", lambda _e: rename_selected())
+
+    def selected_clip():
+        sel = clip_list.curselection()
+        if not sel or sel[0] >= len(sb.recorded):
+            clip_note.set("Pick a clip in the list first.")
+            return None
+        return sel[0]
+
+    def fill_clip_list(select_path=None):
+        clip_list.delete(0, "end")
+        for name, clip, _path in sb.recorded:
+            clip_list.insert("end", f"  {name}   ({len(clip) / sb.samplerate:.1f} s)")
+        target = 0 if select_path is None else next(
+            (i for i, (_n, _c, p) in enumerate(sb.recorded) if p == select_path), 0)
+        if sb.recorded:
+            clip_list.selection_set(target)
+            clip_list.see(target)
+            on_select()
+        else:
+            clip_name.set("")
+
+    def on_select(_event=None):
+        sel = clip_list.curselection()
+        if sel and sel[0] < len(sb.recorded):
+            clip_name.set(sb.recorded[sel[0]][0])
+
+    def rename_selected():
+        index = selected_clip()
+        if index is None:
+            return
+        old = sb.recorded[index][2]
+        try:
+            new = recorder.rename_clip(old, clip_name.get())
+        except OSError as exc:
+            clip_note.set(f"Couldn't rename it: {exc}")
+            return
+        reload_sounds()
+        fill_clip_list(new)
+        clip_note.set(f"Renamed to \"{new.stem}\".")
+
+    def delete_selected():
+        index = selected_clip()
+        if index is None:
+            return
+        name, _clip, path = sb.recorded[index]
+        if not messagebox.askyesno("Delete clip", f"Delete \"{name}\"? This can't be undone.", parent=root):
+            return
+        try:
+            path.unlink()
+        except OSError as exc:
+            clip_note.set(f"Couldn't delete it: {exc}")
+            return
+        reload_sounds()
+        clip_note.set(f"Deleted \"{name}\".")
+
+    def hear_selected():
+        index = selected_clip()
+        if index is not None:
+            devices["preview"](sb.recorded[index][1])
+
+    def send_selected():
+        index = selected_clip()
+        if index is not None:
+            play_recorded(index)
+
+    for text, command in (
+        ("Hear it", hear_selected),
+        ("Play in call", send_selected),
+        ("Delete", delete_selected),
+        ("Cut from recordings...", lambda: open_cutter(
+            root, scale, rec_folder, sb, devices, replay_state, lambda path: (reload_sounds(), fill_clip_list(path))
+        )),
+        ("Clear memory", lambda: forget()),
+    ):
+        side = "right" if text in ("Clear memory", "Cut from recordings...") else "left"
+        ttk.Button(clip_buttons, text=text, command=command).pack(side=side, padx=(0, 6) if side == "left" else (6, 0))
+    clip_list.bind("<<ListboxSelect>>", on_select)
+    clip_list.bind("<Double-Button-1>", lambda _e: hear_selected())
+
+    def ask_name(initial):
+        """A small dark dialog asking for a clip name. None if cancelled."""
+        box = tk.Toplevel(root, bg=PANEL)
+        box.title("Name your clip")
+        box.transient(root)
+        box.resizable(False, False)
+        result = {"name": None}
+        value = tk.StringVar(value=initial)
+        tk.Label(box, text="Name your clip", bg=PANEL, fg=TEXT, font=font(12, True)).pack(
+            anchor="w", padx=card_pad, pady=(card_pad, 6))
+        entry = ttk.Entry(box, textvariable=value, width=32, font=font(11))
+        entry.pack(padx=card_pad, fill="x")
+        entry.select_range(0, "end")
+        entry.focus_set()
+        row = tk.Frame(box, bg=PANEL)
+        row.pack(fill="x", padx=card_pad, pady=card_pad)
+
+        def done(keep_it):
+            if keep_it:
+                result["name"] = value.get().strip() or initial
+            box.destroy()
+
+        ttk.Button(row, text="Save clip", style="Accent.TButton", command=lambda: done(True)).pack(side="right")
+        ttk.Button(row, text="Don't save", command=lambda: done(False)).pack(side="right", padx=(0, 6))
+        box.bind("<Return>", lambda _e: done(True))
+        box.bind("<Escape>", lambda _e: done(False))
+        box.grab_set()
+        root.wait_window(box)
+        return result["name"]
 
     def start_replay():
         stop_replay()
         replay = recorder.ReplayBuffer(sb.samplerate)
-        listener = recorder.LoopbackListener(replay, heard.get())
-        listener.start()
+        listener = None
+        what = listen.get()
+        note = ""
+        if what == DISCORD_ONLY:
+            pid = devices["discord_pid"]()
+            if pid is None:
+                note = " Discord isn't running, so it's hearing your whole headset instead."
+            else:
+                listener = devices["app_listener"](replay, pid)
+                listener.start()
+                listener.started.wait(4)
+                if listener.error:
+                    note = f" Couldn't hear Discord on its own ({listener.error}), so it's hearing your whole headset."
+                    listener.stop()
+                    listener = None
+                else:
+                    replay.voice_always = True
+                    what = "Discord"
+            if listener is None:
+                device = devices["default_loopback"]()
+                listener = recorder.LoopbackListener(replay, device)
+                listener.start()
+                what = device
+        else:
+            device = what.removeprefix("Everything on ")
+            listener = recorder.LoopbackListener(replay, device)
+            listener.start()
+            what = f"everything on {device}"
         replay_state["listener"] = listener
         start_disk(replay)
         vc.replay = replay
-        if replay.sink is None:
-            clip_status.set("On: the last 30 seconds are kept in memory only. Press Clip it to save a moment.")
-        else:
-            clip_status.set(f"On: also saving to the recordings folder ({keep.get().lower()}). Use Cut a clip later.")
+        where = "memory only" if replay.sink is None else f"also saving to disk, {keep.get().lower()}"
+        listen_status.set(f"●  Listening to {what} and your voice ({where}).{note}")
+        status_dot.configure(fg=VOICE)
+        listen_button.configure(text="Stop listening", style="Stop.TButton")
 
     def start_disk(replay):
         minutes = keep_choices[keep.get()]
@@ -488,44 +768,48 @@ def run_gui(vc, device_text, sb, devices):
             replay_state["listener"] = None
 
     def toggle_replay():
-        if replay_on.get():
+        if vc.replay is None:
             start_replay()
         else:
             stop_replay()
-            clip_status.set("Off. Nothing is being kept.")
+            listen_status.set("Not listening. Nothing is being kept.")
+            status_dot.configure(fg=TEXT)
+            listen_button.configure(text="Start listening", style="Accent.TButton")
 
-    def clip_it():
+    listen_box.bind("<<ComboboxSelected>>", lambda _e: vc.replay is not None and start_replay())
+    keep_box.bind("<<ComboboxSelected>>", lambda _e: vc.replay is not None and start_replay())
+
+    def clip_it(ask):
         replay = vc.replay
         if replay is None:
-            clip_status.set("Tick Instant replay first, then press Clip it after something funny.")
+            clip_note.set("Click Start listening first. Then clip it right after something funny happens.")
+            tabs.select(clips_tab)
             return
-        listener = replay_state["listener"]
-        if listener and listener.error:
-            clip_status.set(f"Couldn't hear {heard.get()}: {listener.error}")
-        path = recorder.save_clip(replay.last(clip_seconds.get()), replay.samplerate, sb.folder)
+        audio = replay.last(clip_seconds.get())  # grab it before the dialog, so the moment isn't lost
+        name = recorder.default_clip_name()
+        if ask:
+            name = ask_name(name)
+            if name is None:
+                clip_note.set("Not saved.")
+                return
+        path = recorder.save_clip(audio, replay.samplerate, sb.clips_folder, name)
         if path is None:
-            clip_status.set("That was silent, so nothing was saved.")
+            clip_note.set("That was silent, so nothing was saved.")
             return
         reload_sounds()
-        clip_status.set(f"Saved \"{path.stem}\". Rename it in the sounds folder, then click Reload.")
+        fill_clip_list(path)
+        if ask:
+            clip_note.set(f"Saved \"{path.stem}\". It's in Soundboard > Clips.")
+        else:
+            clip_note.set(f"Saved \"{path.stem}\". Type a better name above and click Rename.")
 
-    tk.Checkbutton(
-        clip_row, text="Instant replay", variable=replay_on, command=toggle_replay,
-        bg=PANEL, fg=TEXT, selectcolor=TILE, activebackground=PANEL, activeforeground=TEXT,
-        font=font(10, True), bd=0, highlightthickness=0,
-    ).grid(row=0, column=0, sticky="w", padx=clip_pad, pady=(clip_pad, 0))
-    ttk.Button(clip_row, text="Clip it  (Ctrl+Shift+C)", style="Accent.TButton", command=clip_it).grid(
-        row=0, column=3, rowspan=2, sticky="e", padx=clip_pad, pady=clip_pad
-    )
-    clip_row.columnconfigure(2, weight=1)
     def forget():
         files = recorder.list_recordings(rec_folder)
         if files and not messagebox.askyesno(
-            "Clear memory", f"Also delete the {len(files)} recording file(s) in the recordings folder?", parent=root
+            "Clear memory", f"Also delete the {len(files)} recording file(s) saved to disk?", parent=root
         ):
             files = []
-        was_on = vc.replay is not None
-        if was_on:
+        if vc.replay is not None:
             vc.replay.clear()
         if files:
             disk_on = replay_state["disk"] is not None
@@ -533,83 +817,9 @@ def run_gui(vc, device_text, sb, devices):
             deleted = recorder.delete_recordings(rec_folder)
             if disk_on and vc.replay is not None:
                 start_disk(vc.replay)
-            clip_status.set(f"Memory cleared and {deleted} recording file(s) deleted.")
-        elif was_on:
-            clip_status.set("Memory cleared. Still on: it keeps the last 30 seconds from now.")
+            clip_note.set(f"Memory cleared and {deleted} recording file(s) deleted. Your saved clips are kept.")
         else:
-            clip_status.set("Nothing to clear.")
-
-    ttk.Button(clip_row, text="Clear memory", command=forget).grid(
-        row=1, column=2, sticky="e", padx=(0, 0), pady=4
-    )
-    tk.Label(clip_row, text="Hear from", bg=PANEL, fg=MUTED, font=font(9)).grid(
-        row=1, column=0, sticky="w", padx=clip_pad
-    )
-    heard_box = ttk.Combobox(clip_row, values=loopbacks, textvariable=heard, state="readonly", width=30)
-    heard_box.grid(row=1, column=1, sticky="w", pady=4)
-    heard_box.bind("<<ComboboxSelected>>", lambda _e: replay_on.get() and start_replay())
-    length = tk.Frame(clip_row, bg=PANEL)
-    length.grid(row=0, column=1, columnspan=2, sticky="w", pady=(clip_pad, 0))
-    length_text = tk.StringVar(value="Clip length 10 s")
-    tk.Label(length, textvariable=length_text, bg=PANEL, fg=MUTED, font=font(9), width=15, anchor="w").pack(side="left")
-    ttk.Scale(
-        length, from_=3, to=30, variable=clip_seconds, length=int(140 * scale), style="Sound.Horizontal.TScale",
-        command=lambda v: length_text.set(f"Clip length {round(float(v))} s"),
-    ).pack(side="left")
-    tk.Label(clip_row, text="Keep on disk", bg=PANEL, fg=MUTED, font=font(9)).grid(
-        row=2, column=0, sticky="w", padx=clip_pad
-    )
-    keep_box = ttk.Combobox(clip_row, values=list(keep_choices), textvariable=keep, state="readonly", width=30)
-    keep_box.grid(row=2, column=1, sticky="w", pady=4)
-
-    def change_keep(_event=None):
-        if vc.replay is not None:
-            stop_disk()
-            start_disk(vc.replay)
-            toggle_text = "memory only" if vc.replay.sink is None else f"also saving to disk ({keep.get().lower()})"
-            clip_status.set(f"On: {toggle_text}.")
-
-    keep_box.bind("<<ComboboxSelected>>", change_keep)
-    ttk.Button(clip_row, text="Cut a clip...", command=lambda: open_cutter(
-        root, scale, rec_folder, sb, devices, replay_state, reload_sounds
-    )).grid(row=2, column=2, sticky="e", pady=4)
-    tk.Label(clip_row, textvariable=clip_status, bg=PANEL, fg=MUTED, font=font(9), anchor="w", justify="left").grid(
-        row=3, column=0, columnspan=4, sticky="w", padx=clip_pad, pady=(0, clip_pad)
-    )
-
-    sound_status = tk.StringVar()
-    ttk.Label(board_tab, textvariable=sound_status, style="Muted.TLabel", wraplength=int(600 * scale)).pack(
-        anchor="w", pady=(0, 6)
-    )
-    sound_grid = TileGrid(board_tab, scale)
-    sound_grid.pack(fill="both", expand=True)
-
-    def play_sound(index):
-        if index < 0:
-            sb.stop()
-            return
-        sb.play(index)
-        if index < len(sound_grid.tiles):
-            sound_grid.tiles[index].flash()
-
-    def build_sound_tiles():
-        tiles = []
-        for i, (name, clip) in enumerate(sb.clips):
-            seconds = len(clip) / sb.samplerate
-            hint = (f"Ctrl+Shift+{i + 1}   " if i < 9 else "") + f"{seconds:.1f} s"
-            tiles.append(Tile(sound_grid.inner, name, hint, SOUND, lambda k=i: play_sound(k), scale))
-        sound_grid.set_tiles(tiles)
-        if not sb.clips:
-            note = "No sounds yet. Click Open sounds folder, drop in .mp3 or .wav files, then click Reload."
-        else:
-            note = f"{len(sb.clips)} sounds. Ctrl+Shift+1 to 9 play the first nine, in name order."
-        if sb.errors:
-            note += f"  {len(sb.errors)} couldn't be read: " + "; ".join(sb.errors)[:200]
-        sound_status.set(note)
-
-    def reload_sounds():
-        sb.reload()
-        build_sound_tiles()
+            clip_note.set("Memory cleared. Your saved clips are kept.")
 
     # ---- Make a voice tab ----------------------------------------------
     make_tab = ttk.Frame(tabs, padding=(0, pad, 0, 0))
@@ -795,7 +1005,8 @@ def run_gui(vc, device_text, sb, devices):
 
     # ---- start ---------------------------------------------------------
     refresh_saved()
-    build_sound_tiles()
+    show_category("sounds")
+    fill_clip_list()
     pick(vc.preset_name)
 
     def tick():
@@ -804,7 +1015,7 @@ def run_gui(vc, device_text, sb, devices):
             if kind == "preset":
                 pick(value)
             elif kind == "clip":
-                clip_it()
+                clip_it(ask=False)
             else:
                 play_sound(value)
         level = min(1.0, vc.level * 4)

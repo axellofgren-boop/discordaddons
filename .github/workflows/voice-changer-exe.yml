@@ -26,7 +26,7 @@ jobs:
           python -m pip install -r requirements.txt pyinstaller pytest
 
       - name: Run tests
-        run: python -m pytest tests -q
+        run: python -m pytest tests -q -rs -s
 
       - name: Build VoiceChanger.exe
         run: >
@@ -34,6 +34,7 @@ jobs:
           --collect-all pedalboard
           --collect-all sounddevice
           --collect-all soundcard
+          --collect-submodules comtypes
           --hidden-import pynput.keyboard._win32
           --hidden-import pynput.mouse._win32
           app.py

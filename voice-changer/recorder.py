@@ -47,6 +47,7 @@ class ReplayBuffer:
         self._incoming_len = 0
         self._lock = threading.Lock()
         self.sink = None  # optional DiskRecorder
+        self.voice_always = False  # True when hearing one app (your voice isn't in it)
 
     def add_heard(self, block: np.ndarray):
         """Audio from the loopback (what you hear), any block size."""
@@ -115,18 +116,27 @@ def trim_silence(audio: np.ndarray, samplerate: int, threshold: float = 0.01) ->
     return audio[max(0, loud[0] - pad) : loud[-1] + pad]
 
 
-def save_clip(audio: np.ndarray, samplerate: int, folder: Path) -> Path | None:
-    """Saves a clip as a .wav in the sounds folder. None if it was silent."""
+def default_clip_name() -> str:
+    return datetime.now().strftime("Clip %d %b %H.%M.%S")
+
+
+def unique_path(folder: Path, name: str, suffix: str = ".wav") -> Path:
+    """A file name Windows accepts that doesn't overwrite another file."""
+    safe = "".join(c for c in name if c not in '\\/:*?"<>|').strip().rstrip(".") or default_clip_name()
+    path = folder / f"{safe}{suffix}"
+    n = 2
+    while path.exists():
+        path = folder / f"{safe} ({n}){suffix}"
+        n += 1
+    return path
+
+
+def save_clip(audio: np.ndarray, samplerate: int, folder: Path, name: str | None = None) -> Path | None:
+    """Saves a clip as a .wav (quiet ends trimmed). None if it was silent."""
     audio = trim_silence(audio, samplerate)
     if len(audio) < samplerate // 4:
         return None
-    peak = float(np.max(np.abs(audio)))
-    audio = audio * np.float32(0.9 / peak)
-    name = datetime.now().strftime("Clip %Y-%m-%d %H.%M.%S.wav")
-    path = folder / name
-    with AudioFile(str(path), "w", samplerate, 1) as f:
-        f.write(audio[np.newaxis, :])
-    return path
+    return save_selection(audio, samplerate, folder, name or default_clip_name())
 
 
 def list_loopbacks():
@@ -311,12 +321,15 @@ def save_selection(audio: np.ndarray, samplerate: int, folder: Path, name: str) 
     peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
     if peak > 0:
         audio = audio * np.float32(0.9 / peak)
-    safe = "".join(c for c in name if c not in '\\/:*?"<>|').strip() or datetime.now().strftime("Clip %H.%M.%S")
-    path = folder / f"{safe}.wav"
-    n = 2
-    while path.exists():
-        path = folder / f"{safe} ({n}).wav"
-        n += 1
+    path = unique_path(folder, name)
     with AudioFile(str(path), "w", samplerate, 1) as f:
         f.write(audio[np.newaxis, :])
     return path
+
+
+def rename_clip(path: Path, new_name: str) -> Path:
+    if new_name.strip() == path.stem:
+        return path
+    target = unique_path(path.parent, new_name, path.suffix)
+    path.rename(target)
+    return target

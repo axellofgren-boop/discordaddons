@@ -148,7 +148,8 @@ class VoiceChanger:
         if replay is not None:
             # With "hear myself" on, your voice already reaches the replay
             # through the headphones' loopback, so don't add it twice.
-            replay.add_voice(np.zeros_like(out) if self.monitor else out)
+            mute = self.monitor and not replay.voice_always
+            replay.add_voice(np.zeros_like(out) if mute else out)
         if self.monitor:
             self._monitor_queue.append(out.copy())
 
