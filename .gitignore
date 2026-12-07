@@ -6,3 +6,5 @@ __pycache__/
 node_modules/
 voice-ai-bot/voices/
 voice-changer/custom_voices.json
+voice-changer/recordings/
+voice-changer/sounds/

@@ -67,12 +67,18 @@ def gui_devices(vc):
         index = find_monitor_device()
         return sd.query_devices(index)["name"] if index is not None and index >= 0 else ""
 
+    def headphones():
+        index = find_monitor_device()
+        return index if index is not None and index >= 0 else None
+
     return {
         "list_inputs": list_inputs,
         "list_outputs": list_outputs,
         "monitor_name": monitor_name,
         "input_name": lambda: sd.query_devices(vc.input_device)["name"],
         "open_folder": open_folder,
+        "preview": lambda audio: sd.play(audio, SAMPLERATE, device=headphones()),
+        "stop_preview": sd.stop,
         "list_loopbacks": safe(recorder.list_loopbacks, []),
         "default_loopback": safe(recorder.default_loopback, ""),
     }

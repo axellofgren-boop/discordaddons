@@ -62,3 +62,49 @@ def test_trim_and_save_a_clip_that_the_soundboard_loads(tmp_path):
 def test_silence_is_not_saved(tmp_path):
     assert save_clip(np.zeros(SR * 3, dtype=np.float32), SR, tmp_path) is None
     assert list(tmp_path.iterdir()) == []
+
+
+def test_disk_recorder_writes_rotates_and_prunes(tmp_path, monkeypatch):
+    import time
+
+    import recorder
+
+    monkeypatch.setattr(recorder, "CHUNK_SECONDS", 1)
+    old = tmp_path / "2000-01-01 00.00.00.flac"
+    old.write_bytes(b"old")
+    os.utime(old, (time.time() - 3600, time.time() - 3600))
+    disk = recorder.DiskRecorder(SR, tmp_path, keep_minutes=10)
+    rb = ReplayBuffer(SR)
+    rb.sink = disk
+    disk.start()
+    for _ in range(150):  # 1.5 s -> two files
+        rb.add_voice(np.full(480, 0.2, dtype=np.float32))
+    disk.stop()
+    assert disk.error is None
+    files = recorder.list_recordings(tmp_path)
+    assert old not in files  # older than 10 minutes: deleted
+    total = sum(len(recorder.load_recording(f, SR)) for f in files)
+    assert total == 150 * 480
+    assert recorder.delete_recordings(tmp_path) == len(files)
+    assert recorder.list_recordings(tmp_path) == []
+
+
+def test_new_file_splits_the_recording(tmp_path):
+    import recorder
+
+    disk = recorder.DiskRecorder(SR, tmp_path, keep_minutes=10)
+    disk.start()
+    disk.push(np.zeros(480, dtype=np.float32))
+    disk.new_file()
+    disk.push(np.zeros(480, dtype=np.float32))
+    disk.stop()
+    assert len(recorder.list_recordings(tmp_path)) == 2
+
+
+def test_save_selection_keeps_both_when_names_clash(tmp_path):
+    import recorder
+
+    part = (0.3 * np.ones(SR // 2)).astype(np.float32)
+    a = recorder.save_selection(part, SR, tmp_path, "bruh: moment?")
+    b = recorder.save_selection(part, SR, tmp_path, "bruh: moment?")
+    assert a.name == "bruh moment.wav" and b.name == "bruh moment (2).wav"

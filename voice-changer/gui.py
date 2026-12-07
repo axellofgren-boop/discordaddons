@@ -11,6 +11,8 @@ import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+import numpy as np
+
 import custom_voices
 import recorder
 from hotkeys import NAMES, start_hotkeys
@@ -135,6 +137,147 @@ class TileGrid(tk.Frame):
             tile.destroy()
         self.tiles = tiles
         self._layout()
+
+
+def open_cutter(root, scale, folder, sb, devices, replay_state, on_saved):
+    """A window to pick a recording, select a part and save it as a sound."""
+    win = tk.Toplevel(root, bg=BG)
+    win.title("Cut a clip")
+    win.geometry(f"{int(760 * scale)}x{int(420 * scale)}")
+    win.minsize(int(520 * scale), int(340 * scale))
+    pad = int(12 * scale)
+    state = {"audio": None, "start": 0.0, "end": 0.0, "files": []}
+    sr = sb.samplerate
+
+    top = ttk.Frame(win, padding=pad)
+    top.pack(fill="both", expand=True)
+    top.columnconfigure(1, weight=1)
+    top.rowconfigure(1, weight=1)
+    ttk.Label(top, text="Recordings", style="Head.TLabel").grid(row=0, column=0, sticky="w")
+    files_box = tk.Listbox(
+        top, bg=PANEL, fg=TEXT, selectbackground=VOICE, highlightthickness=0, bd=0,
+        font=font(10), width=24, activestyle="none", exportselection=False,
+    )
+    files_box.grid(row=1, column=0, rowspan=3, sticky="ns", padx=(0, pad))
+    hint = tk.StringVar(value="Pick a recording on the left.")
+    ttk.Label(top, textvariable=hint, style="Muted.TLabel").grid(row=0, column=1, sticky="w")
+    wave = tk.Canvas(top, bg=PANEL, highlightthickness=0, height=int(160 * scale), cursor="crosshair")
+    wave.grid(row=1, column=1, sticky="nsew")
+    picked = tk.StringVar(value="Drag across the wave to pick a part (up to 30 s).")
+    ttk.Label(top, textvariable=picked, style="Muted.TLabel").grid(row=2, column=1, sticky="w", pady=(6, 0))
+    actions = ttk.Frame(top)
+    actions.grid(row=3, column=1, sticky="ew", pady=(8, 0))
+    name = tk.StringVar()
+
+    def refresh():
+        disk = replay_state.get("disk")
+        if disk is not None:
+            disk.new_file()  # finish the file being written so it can be opened
+        win.after(600 if disk is not None else 0, fill_list)
+
+    def fill_list():
+        state["files"] = list(reversed(recorder.list_recordings(folder)))
+        files_box.delete(0, "end")
+        for path in state["files"]:
+            files_box.insert("end", path.stem)
+        if not state["files"]:
+            hint.set("No recordings yet. Choose Keep on disk and tick Instant replay.")
+
+    def load(_event=None):
+        sel = files_box.curselection()
+        if not sel:
+            return
+        path = state["files"][sel[0]]
+        try:
+            state["audio"] = recorder.load_recording(path, sr)
+        except Exception as exc:
+            hint.set(f"Couldn't open it (it may still be recording): {exc}")
+            return
+        state["start"] = state["end"] = 0.0
+        minutes = len(state["audio"]) / sr / 60
+        hint.set(f"{path.stem}, {minutes:.1f} min")
+        draw()
+
+    def draw():
+        wave.delete("all")
+        audio = state["audio"]
+        if audio is None or len(audio) == 0:
+            return
+        w, h = max(1, wave.winfo_width()), max(1, wave.winfo_height())
+        total = len(audio) / sr
+        if state["end"] > state["start"]:
+            x0, x1 = state["start"] / total * w, state["end"] / total * w
+            wave.create_rectangle(x0, 0, x1, h, fill="#4a2a3a", width=0)
+        step = max(1, len(audio) // w)
+        peaks = np.abs(audio[: step * (len(audio) // step)]).reshape(-1, step).max(axis=1)
+        peaks = peaks / max(float(peaks.max()), 1e-6)
+        mid = h / 2
+        for x, p in enumerate(peaks[:w]):
+            wave.create_line(x, mid - p * mid * 0.9, x, mid + p * mid * 0.9, fill=SOUND)
+
+    def to_seconds(x):
+        audio = state["audio"]
+        total = len(audio) / sr
+        return min(total, max(0.0, x / max(1, wave.winfo_width()) * total))
+
+    def press(event):
+        if state["audio"] is None:
+            return
+        state["anchor"] = to_seconds(event.x)
+        state["start"] = state["end"] = state["anchor"]
+        draw()
+
+    def drag(event):
+        if state["audio"] is None or "anchor" not in state:
+            return
+        here = to_seconds(event.x)
+        start, end = sorted((state["anchor"], here))
+        if end - start > 30:
+            if here > state["anchor"]:
+                end = start + 30
+            else:
+                start = end - 30
+        state["start"], state["end"] = start, end
+        picked.set(f"Picked {start:.1f} s to {end:.1f} s ({end - start:.1f} s)")
+        draw()
+
+    def selection():
+        audio = state["audio"]
+        if audio is None or state["end"] - state["start"] < 0.2:
+            picked.set("Drag across the wave first to pick a part.")
+            return None
+        return audio[int(state["start"] * sr) : int(state["end"] * sr)]
+
+    def play():
+        part = selection()
+        if part is not None:
+            devices["preview"](part)
+
+    def save():
+        part = selection()
+        if part is None:
+            return
+        path = recorder.save_selection(part, sr, sb.folder, name.get())
+        on_saved()
+        picked.set(f"Saved \"{path.stem}\" to the soundboard.")
+
+    wave.bind("<Button-1>", press)
+    wave.bind("<B1-Motion>", drag)
+    wave.bind("<Configure>", lambda _e: draw())
+    files_box.bind("<<ListboxSelect>>", load)
+    ttk.Button(actions, text="Play", command=play).pack(side="left")
+    ttk.Button(actions, text="Stop", command=devices["stop_preview"]).pack(side="left", padx=(6, 0))
+    save_row = ttk.Frame(top)
+    save_row.grid(row=4, column=1, sticky="ew", pady=(8, 0))
+    ttk.Label(save_row, text="Name").pack(side="left", padx=(0, 6))
+    ttk.Entry(save_row, textvariable=name, width=22, font=font(10)).pack(side="left")
+    ttk.Button(save_row, text="Save to soundboard", style="Accent.TButton", command=save).pack(side="left", padx=(6, 0))
+    bottom = ttk.Frame(top)
+    bottom.grid(row=4, column=0, sticky="w", pady=(8, 0))
+    ttk.Button(bottom, text="Refresh", command=refresh).pack(side="left")
+    ttk.Button(bottom, text="Open folder", command=lambda: devices["open_folder"](folder)).pack(side="left", padx=(6, 0))
+    win.protocol("WM_DELETE_WINDOW", lambda: (devices["stop_preview"](), win.destroy()))
+    refresh()
 
 
 def style_ttk(root):
@@ -294,7 +437,16 @@ def run_gui(vc, device_text, sb, devices):
     clip_row.pack(fill="x", pady=(0, 8))
     clip_pad = int(10 * scale)
     replay_on = tk.BooleanVar(value=False)
-    replay_state = {"listener": None}
+    replay_state = {"listener": None, "disk": None}
+    rec_folder = recorder.recordings_folder()
+    keep_choices = {
+        "No, memory only": 0,
+        "Last 10 minutes": 10,
+        "Last hour": 60,
+        "Last 3 hours": 180,
+        "Until I clear it": 10**9,
+    }
+    keep = tk.StringVar(value="No, memory only")
     clip_seconds = tk.DoubleVar(value=10)
     clip_status = tk.StringVar(value="Off. Nothing is being kept.")
     loopbacks = devices["list_loopbacks"]()
@@ -306,10 +458,30 @@ def run_gui(vc, device_text, sb, devices):
         listener = recorder.LoopbackListener(replay, heard.get())
         listener.start()
         replay_state["listener"] = listener
+        start_disk(replay)
         vc.replay = replay
-        clip_status.set("On: the last 30 seconds are kept in memory only. Press Clip it to save a moment.")
+        if replay.sink is None:
+            clip_status.set("On: the last 30 seconds are kept in memory only. Press Clip it to save a moment.")
+        else:
+            clip_status.set(f"On: also saving to the recordings folder ({keep.get().lower()}). Use Cut a clip later.")
+
+    def start_disk(replay):
+        minutes = keep_choices[keep.get()]
+        if minutes:
+            disk = recorder.DiskRecorder(sb.samplerate, rec_folder, minutes)
+            disk.start()
+            replay_state["disk"] = disk
+            replay.sink = disk
+
+    def stop_disk():
+        if vc.replay is not None:
+            vc.replay.sink = None
+        if replay_state["disk"]:
+            replay_state["disk"].stop()
+            replay_state["disk"] = None
 
     def stop_replay():
+        stop_disk()
         vc.replay = None
         if replay_state["listener"]:
             replay_state["listener"].stop()
@@ -347,11 +519,25 @@ def run_gui(vc, device_text, sb, devices):
     )
     clip_row.columnconfigure(2, weight=1)
     def forget():
-        if vc.replay is not None:
+        files = recorder.list_recordings(rec_folder)
+        if files and not messagebox.askyesno(
+            "Clear memory", f"Also delete the {len(files)} recording file(s) in the recordings folder?", parent=root
+        ):
+            files = []
+        was_on = vc.replay is not None
+        if was_on:
             vc.replay.clear()
+        if files:
+            disk_on = replay_state["disk"] is not None
+            stop_disk()
+            deleted = recorder.delete_recordings(rec_folder)
+            if disk_on and vc.replay is not None:
+                start_disk(vc.replay)
+            clip_status.set(f"Memory cleared and {deleted} recording file(s) deleted.")
+        elif was_on:
             clip_status.set("Memory cleared. Still on: it keeps the last 30 seconds from now.")
         else:
-            clip_status.set("Nothing to clear: Instant replay is off.")
+            clip_status.set("Nothing to clear.")
 
     ttk.Button(clip_row, text="Clear memory", command=forget).grid(
         row=1, column=2, sticky="e", padx=(0, 0), pady=4
@@ -370,8 +556,25 @@ def run_gui(vc, device_text, sb, devices):
         length, from_=3, to=30, variable=clip_seconds, length=int(140 * scale), style="Sound.Horizontal.TScale",
         command=lambda v: length_text.set(f"Clip length {round(float(v))} s"),
     ).pack(side="left")
+    tk.Label(clip_row, text="Keep on disk", bg=PANEL, fg=MUTED, font=font(9)).grid(
+        row=2, column=0, sticky="w", padx=clip_pad
+    )
+    keep_box = ttk.Combobox(clip_row, values=list(keep_choices), textvariable=keep, state="readonly", width=30)
+    keep_box.grid(row=2, column=1, sticky="w", pady=4)
+
+    def change_keep(_event=None):
+        if vc.replay is not None:
+            stop_disk()
+            start_disk(vc.replay)
+            toggle_text = "memory only" if vc.replay.sink is None else f"also saving to disk ({keep.get().lower()})"
+            clip_status.set(f"On: {toggle_text}.")
+
+    keep_box.bind("<<ComboboxSelected>>", change_keep)
+    ttk.Button(clip_row, text="Cut a clip...", command=lambda: open_cutter(
+        root, scale, rec_folder, sb, devices, replay_state, reload_sounds
+    )).grid(row=2, column=2, sticky="e", pady=4)
     tk.Label(clip_row, textvariable=clip_status, bg=PANEL, fg=MUTED, font=font(9), anchor="w", justify="left").grid(
-        row=2, column=0, columnspan=4, sticky="w", padx=clip_pad, pady=(0, clip_pad)
+        row=3, column=0, columnspan=4, sticky="w", padx=clip_pad, pady=(0, clip_pad)
     )
 
     sound_status = tk.StringVar()

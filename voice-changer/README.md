@@ -85,6 +85,15 @@ happens, press **Clip it** or **Ctrl+Shift+C**: the last few seconds (set with
 right away. Quiet bits at the start and end are cut off. Rename the file in
 the sounds folder and click Reload to give it a nicer name.
 
+**Keep on disk** (off by default) also saves what replay hears to the
+**recordings** folder next to the app, in 5-minute .flac files, keeping the
+last 10 minutes, hour or 3 hours (or everything until you clear it). Older
+files are deleted automatically. Click **Cut a clip...** to open a recording,
+drag across the wave to pick a part (up to 30 s), press **Play** to hear it in
+your headphones, then type a name and click **Save to soundboard**. An hour
+takes roughly 150 MB. **Clear memory** asks whether to delete the recording
+files too.
+
 Nothing is kept or saved while Instant replay is off, and switching it off
 throws the memory away. **Clear memory** empties it while replay stays on.
 The memory is your PC's RAM (about 6 MB) and never grows: running it for
