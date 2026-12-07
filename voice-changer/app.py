@@ -21,6 +21,7 @@ from engine import SAMPLERATE, VoiceChanger, find_devices, find_monitor_device, 
 from gui import run_gui, show_error
 from hotkeys import NAMES, start_hotkeys
 from presets import OFF
+import recorder
 from soundboard import Soundboard, open_folder
 
 def run_console(vc, sb):
@@ -49,6 +50,18 @@ def run_console(vc, sb):
             listener.stop()
 
 
+def safe(func, fallback):
+    """Instant replay is optional: if it can't list devices, the app still runs."""
+    def call():
+        try:
+            return func()
+        except Exception as exc:
+            print(f"Instant replay unavailable: {exc}", file=sys.stderr)
+            return fallback
+
+    return call
+
+
 def gui_devices(vc):
     def monitor_name():
         index = find_monitor_device()
@@ -60,6 +73,8 @@ def gui_devices(vc):
         "monitor_name": monitor_name,
         "input_name": lambda: sd.query_devices(vc.input_device)["name"],
         "open_folder": open_folder,
+        "list_loopbacks": safe(recorder.list_loopbacks, []),
+        "default_loopback": safe(recorder.default_loopback, ""),
     }
 
 

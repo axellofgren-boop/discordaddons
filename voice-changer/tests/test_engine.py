@@ -82,3 +82,16 @@ def test_hear_myself_skips_the_cable_when_it_is_the_windows_default(monkeypatch)
     monkeypatch.setattr(engine.sys, "platform", "win32")
     assert engine.find_monitor_device() == 1
     assert [name for _, name in engine.list_outputs()] == ["Headphones"]
+
+
+def test_replay_gets_the_voice_only_when_not_monitoring():
+    from recorder import ReplayBuffer
+
+    vc = VoiceChanger(0, 1)
+    vc.replay = ReplayBuffer(48000)
+    feed(vc, blocks=5)
+    assert np.max(np.abs(vc.replay.last(1))) > 0.2
+    vc.replay.clear()
+    vc.monitor = True
+    feed(vc, blocks=5)
+    assert np.max(np.abs(vc.replay.last(1))) == 0

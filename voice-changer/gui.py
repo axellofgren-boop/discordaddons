@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import custom_voices
+import recorder
 from hotkeys import NAMES, start_hotkeys
 from presets import OFF, PRESETS
 
@@ -288,6 +289,81 @@ def run_gui(vc, device_text, sb, devices):
         command=lambda v: setattr(sb, "volume", float(v) / 100),
     ).pack(side="right")
     ttk.Label(tools, text="Sound volume", style="Muted.TLabel").pack(side="right", padx=(0, 6))
+    # Instant replay: off until she ticks it; memory only until "Clip it".
+    clip_row = tk.Frame(board_tab, bg=PANEL)
+    clip_row.pack(fill="x", pady=(0, 8))
+    clip_pad = int(10 * scale)
+    replay_on = tk.BooleanVar(value=False)
+    replay_state = {"listener": None}
+    clip_seconds = tk.DoubleVar(value=10)
+    clip_status = tk.StringVar(value="Off. Nothing is being kept.")
+    loopbacks = devices["list_loopbacks"]()
+    heard = tk.StringVar(value=devices["default_loopback"]())
+
+    def start_replay():
+        stop_replay()
+        replay = recorder.ReplayBuffer(sb.samplerate)
+        listener = recorder.LoopbackListener(replay, heard.get())
+        listener.start()
+        replay_state["listener"] = listener
+        vc.replay = replay
+        clip_status.set("On: the last 30 seconds are kept in memory only. Press Clip it to save a moment.")
+
+    def stop_replay():
+        vc.replay = None
+        if replay_state["listener"]:
+            replay_state["listener"].stop()
+            replay_state["listener"] = None
+
+    def toggle_replay():
+        if replay_on.get():
+            start_replay()
+        else:
+            stop_replay()
+            clip_status.set("Off. Nothing is being kept.")
+
+    def clip_it():
+        replay = vc.replay
+        if replay is None:
+            clip_status.set("Tick Instant replay first, then press Clip it after something funny.")
+            return
+        listener = replay_state["listener"]
+        if listener and listener.error:
+            clip_status.set(f"Couldn't hear {heard.get()}: {listener.error}")
+        path = recorder.save_clip(replay.last(clip_seconds.get()), replay.samplerate, sb.folder)
+        if path is None:
+            clip_status.set("That was silent, so nothing was saved.")
+            return
+        reload_sounds()
+        clip_status.set(f"Saved \"{path.stem}\". Rename it in the sounds folder, then click Reload.")
+
+    tk.Checkbutton(
+        clip_row, text="Instant replay", variable=replay_on, command=toggle_replay,
+        bg=PANEL, fg=TEXT, selectcolor=TILE, activebackground=PANEL, activeforeground=TEXT,
+        font=font(10, True), bd=0, highlightthickness=0,
+    ).grid(row=0, column=0, sticky="w", padx=clip_pad, pady=(clip_pad, 0))
+    ttk.Button(clip_row, text="Clip it  (Ctrl+Shift+C)", style="Accent.TButton", command=clip_it).grid(
+        row=0, column=3, rowspan=2, sticky="e", padx=clip_pad, pady=clip_pad
+    )
+    clip_row.columnconfigure(2, weight=1)
+    tk.Label(clip_row, text="Hear from", bg=PANEL, fg=MUTED, font=font(9)).grid(
+        row=1, column=0, sticky="w", padx=clip_pad
+    )
+    heard_box = ttk.Combobox(clip_row, values=loopbacks, textvariable=heard, state="readonly", width=30)
+    heard_box.grid(row=1, column=1, sticky="w", pady=4)
+    heard_box.bind("<<ComboboxSelected>>", lambda _e: replay_on.get() and start_replay())
+    length = tk.Frame(clip_row, bg=PANEL)
+    length.grid(row=0, column=1, columnspan=2, sticky="w", pady=(clip_pad, 0))
+    length_text = tk.StringVar(value="Clip length 10 s")
+    tk.Label(length, textvariable=length_text, bg=PANEL, fg=MUTED, font=font(9), width=15, anchor="w").pack(side="left")
+    ttk.Scale(
+        length, from_=3, to=30, variable=clip_seconds, length=int(140 * scale), style="Sound.Horizontal.TScale",
+        command=lambda v: length_text.set(f"Clip length {round(float(v))} s"),
+    ).pack(side="left")
+    tk.Label(clip_row, textvariable=clip_status, bg=PANEL, fg=MUTED, font=font(9), anchor="w", justify="left").grid(
+        row=2, column=0, columnspan=4, sticky="w", padx=clip_pad, pady=(0, clip_pad)
+    )
+
     sound_status = tk.StringVar()
     ttk.Label(board_tab, textvariable=sound_status, style="Muted.TLabel", wraplength=int(600 * scale)).pack(
         anchor="w", pady=(0, 6)
@@ -514,6 +590,8 @@ def run_gui(vc, device_text, sb, devices):
             kind, value = events.get_nowait()
             if kind == "preset":
                 pick(value)
+            elif kind == "clip":
+                clip_it()
             else:
                 play_sound(value)
         level = min(1.0, vc.level * 4)
@@ -524,10 +602,12 @@ def run_gui(vc, device_text, sb, devices):
     listener = start_hotkeys(
         lambda name: events.put(("preset", name)),
         lambda index: events.put(("sound", index)),
+        lambda: events.put(("clip", None)),
     )
     tick()
     try:
         root.mainloop()
     finally:
+        stop_replay()
         if listener:
             listener.stop()

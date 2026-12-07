@@ -75,6 +75,20 @@ To choose the order, start file names with a number, like `01 airhorn.mp3`.
 The **Sound volume** slider sets how loud sounds are next to your voice.
 Sounds stay on your PC: nothing is uploaded or recorded.
 
+### Clip funny moments (instant replay)
+
+Tick **Instant replay** on the Soundboard tab. From then on the app keeps the
+last 30 seconds of what you hear (picked under **Hear from**, normally your
+headphones) plus your own voice, **in memory only**. When something funny
+happens, press **Clip it** or **Ctrl+Shift+C**: the last few seconds (set with
+**Clip length**) are saved as a .wav in the sounds folder and get a button
+right away. Quiet bits at the start and end are cut off. Rename the file in
+the sounds folder and click Reload to give it a nicer name.
+
+Nothing is kept or saved while Instant replay is off, and switching it off
+throws the memory away. Ask your friends if they're OK with their voices
+ending up on your soundboard.
+
 ## If something is off
 
 - **"Couldn't find an output device named like 'CABLE Input'"**: VB-CABLE
@@ -109,4 +123,6 @@ the numbers (for example the semitones in `PitchShift`), and restart the app.
   filters, chorus and distortion come from `pedalboard` (by Spotify).
 - `app.py` starts everything; `gui.py` is the window; `hotkeys.py` the hotkeys.
 - `custom_voices.py` turns the Make a voice sliders into effects and saves them.
+- `recorder.py` is instant replay: a 30-second memory buffer fed by Windows'
+  loopback of your headphones (via the `soundcard` library) and your voice.
 - `soundboard.py` loads the sounds folder and mixes playing sounds into your mic.

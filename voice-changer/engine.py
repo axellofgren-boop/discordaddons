@@ -108,6 +108,7 @@ class VoiceChanger:
         self.level = 0.0  # mic level for the meter, 0..1
         self.monitor = False
         self.soundboard = soundboard  # optional Soundboard mixed into the output
+        self.replay = None  # optional ReplayBuffer ("clip that"), memory only
         self.monitor_device = None  # None = pick speakers/headphones automatically
         self._monitor_queue = collections.deque(maxlen=8)
         self._lock = threading.Lock()
@@ -143,6 +144,11 @@ class VoiceChanger:
             if clips is not None:
                 out = np.tanh(out + clips).astype(np.float32)
         outdata[:] = out[:, np.newaxis]
+        replay = self.replay
+        if replay is not None:
+            # With "hear myself" on, your voice already reaches the replay
+            # through the headphones' loopback, so don't add it twice.
+            replay.add_voice(np.zeros_like(out) if self.monitor else out)
         if self.monitor:
             self._monitor_queue.append(out.copy())
 
