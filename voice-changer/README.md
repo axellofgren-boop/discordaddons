@@ -86,7 +86,9 @@ right away. Quiet bits at the start and end are cut off. Rename the file in
 the sounds folder and click Reload to give it a nicer name.
 
 Nothing is kept or saved while Instant replay is off, and switching it off
-throws the memory away. Ask your friends if they're OK with their voices
+throws the memory away. **Clear memory** empties it while replay stays on.
+The memory is your PC's RAM (about 6 MB) and never grows: running it for
+hours still only keeps the last 30 seconds. Ask your friends if they're OK with their voices
 ending up on your soundboard.
 
 ## If something is off

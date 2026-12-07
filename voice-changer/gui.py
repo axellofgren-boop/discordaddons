@@ -346,6 +346,16 @@ def run_gui(vc, device_text, sb, devices):
         row=0, column=3, rowspan=2, sticky="e", padx=clip_pad, pady=clip_pad
     )
     clip_row.columnconfigure(2, weight=1)
+    def forget():
+        if vc.replay is not None:
+            vc.replay.clear()
+            clip_status.set("Memory cleared. Still on: it keeps the last 30 seconds from now.")
+        else:
+            clip_status.set("Nothing to clear: Instant replay is off.")
+
+    ttk.Button(clip_row, text="Clear memory", command=forget).grid(
+        row=1, column=2, sticky="e", padx=(0, 0), pady=4
+    )
     tk.Label(clip_row, text="Hear from", bg=PANEL, fg=MUTED, font=font(9)).grid(
         row=1, column=0, sticky="w", padx=clip_pad
     )
