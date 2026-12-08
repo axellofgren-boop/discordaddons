@@ -19,7 +19,8 @@ from paths import app_folder
 
 EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac"}
 MAX_SECONDS = 30
-CLIPS = "Clips"  # sub-folder for recorded clips  # longer files are cut, so one file can't hog the mic
+CLIPS = "Clips"  # sub-folder for recorded clips
+ORIGINALS = "Originals"  # untrimmed copies of sounds you trimmed  # longer files are cut, so one file can't hog the mic
 
 
 def sounds_folder() -> Path:
@@ -29,10 +30,10 @@ def sounds_folder() -> Path:
     return folder
 
 
-def load_clip(path: Path, samplerate: int) -> np.ndarray:
+def load_clip(path: Path, samplerate: int, max_seconds: int = MAX_SECONDS) -> np.ndarray:
     """Reads an audio file as mono float32 at the given sample rate."""
     with AudioFile(str(path)).resampled_to(samplerate) as f:
-        frames = min(f.frames, samplerate * MAX_SECONDS)
+        frames = min(f.frames, int(samplerate * max_seconds))
         audio = f.read(frames)
     mono = audio.mean(axis=0) if audio.ndim == 2 else audio
     peak = float(np.max(np.abs(mono))) if len(mono) else 0.0
@@ -49,6 +50,7 @@ class Soundboard:
         self.clips_folder.mkdir(exist_ok=True)
         self.volume = 0.8
         self.clips: list[tuple[str, np.ndarray]] = []  # your sounds (hotkeys 1-9)
+        self.sound_paths: list[Path] = []  # the files behind self.clips
         self.recorded: list[tuple[str, np.ndarray, Path]] = []  # recorded clips, newest first
         self.errors: list[str] = []
         self._playing: list[list] = []  # [clip, position]
@@ -74,6 +76,7 @@ class Soundboard:
         recorded = self._load_folder(newest, errors)
         with self._lock:
             self.clips = [(name, audio) for name, audio, _path in sounds]
+            self.sound_paths = [path for _name, _audio, path in sounds]
             self.recorded = recorded
             self._playing = []
         self.errors = errors

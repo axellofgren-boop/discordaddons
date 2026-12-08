@@ -108,3 +108,21 @@ def test_save_selection_keeps_both_when_names_clash(tmp_path):
     a = recorder.save_selection(part, SR, tmp_path, "bruh: moment?")
     b = recorder.save_selection(part, SR, tmp_path, "bruh: moment?")
     assert a.name == "bruh moment.wav" and b.name == "bruh moment (2).wav"
+
+
+def test_trimming_a_sound_keeps_the_original_as_backup(tmp_path):
+    import recorder
+
+    original = tmp_path / "airhorn.wav"
+    from pedalboard.io import AudioFile as AF
+
+    with AF(str(original), "w", SR, 1) as f:
+        f.write((0.2 * np.ones((1, SR * 4))).astype(np.float32))
+    part = (0.2 * np.ones(SR)).astype(np.float32)
+    new = recorder.replace_with_trimmed(original, part, SR, "airhorn", backup=tmp_path / "Originals")
+    assert new == tmp_path / "airhorn.wav"
+    assert (tmp_path / "Originals" / "airhorn.wav").exists()
+    sb = Soundboard(SR, tmp_path)
+    assert [name for name, _ in sb.clips] == ["airhorn"]
+    assert abs(len(sb.clips[0][1]) - SR) < 10
+    assert sb.sound_paths == [new]

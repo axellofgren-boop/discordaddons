@@ -72,6 +72,10 @@ too if "Hear myself" is on.
 | Ctrl+Shift+0 | stop all sounds |
 
 To choose the order, start file names with a number, like `01 airhorn.mp3`.
+To cut a sound shorter, click **Trim sounds**, then click the sound: drag
+across the part to keep, press **Hear it** to check, and click **Save**. The
+untrimmed file is moved to `sounds\Originals`, so you can always go back.
+Click **Done trimming** to play sounds again.
 The **Sound volume** slider sets how loud sounds are next to your voice.
 Sounds stay on your PC: nothing is uploaded or recorded.
 

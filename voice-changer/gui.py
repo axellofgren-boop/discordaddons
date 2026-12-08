@@ -14,6 +14,7 @@ from tkinter import messagebox, ttk
 import numpy as np
 
 import custom_voices
+import soundboard as soundboard_mod
 import recorder
 from hotkeys import NAMES, start_hotkeys
 from presets import OFF, PRESETS
@@ -551,6 +552,33 @@ def run_gui(vc, device_text, sb, devices):
         sb.folder if category.get() == "sounds" else sb.clips_folder))
     folder_link.pack(side="right")
     ttk.Button(switch, text="Reload", command=lambda: reload_sounds()).pack(side="right", padx=(0, 6))
+    trimming = tk.BooleanVar(value=False)
+    trim_toggle = ttk.Button(switch, text="Trim sounds", command=lambda: toggle_trimming())
+    trim_toggle.pack(side="right", padx=(0, 6))
+
+    def toggle_trimming():
+        trimming.set(not trimming.get())
+        trim_toggle.configure(text="Done trimming" if trimming.get() else "Trim sounds",
+                              style="Accent.TButton" if trimming.get() else "TButton")
+        build_sound_tiles()
+
+    def trim_file(path, name, backup):
+        try:
+            audio = soundboard_mod.load_clip(path, sb.samplerate, max_seconds=600)
+        except Exception as exc:
+            sound_status.set(f"Couldn't open {path.name}: {exc}")
+            return None
+        answer = trim_dialog(root, scale, audio, sb.samplerate, devices, name, title="Trim sound", save_text="Save")
+        if answer is None:
+            return None
+        new_name, part = answer
+        try:
+            new_path = recorder.replace_with_trimmed(path, part, sb.samplerate, new_name, backup)
+        except OSError as exc:
+            sound_status.set(f"Couldn't save it: {exc}")
+            return None
+        reload_sounds()
+        return new_path
     sound_status = tk.StringVar()
     ttk.Label(board_tab, textvariable=sound_status, style="Muted.TLabel", wraplength=int(640 * scale)).pack(
         anchor="w", pady=(0, 6)
@@ -587,16 +615,30 @@ def run_gui(vc, device_text, sb, devices):
         if key == "sounds":
             for i, (name, clip) in enumerate(sb.clips):
                 seconds = len(clip) / sb.samplerate
-                hint = (f"Ctrl+Shift+{i + 1}   " if i < 9 else "") + f"{seconds:.1f} s"
-                tiles.append(Tile(sound_grid.inner, name, hint, SOUND, lambda k=i: play_sound(k), scale))
+                if trimming.get():
+                    hint = f"Click to trim   {seconds:.1f} s"
+                    action = (lambda k=i: trim_file(sb.sound_paths[k], sb.clips[k][0],
+                                                     sb.folder / soundboard_mod.ORIGINALS))
+                else:
+                    hint = (f"Ctrl+Shift+{i + 1}   " if i < 9 else "") + f"{seconds:.1f} s"
+                    action = (lambda k=i: play_sound(k))
+                tiles.append(Tile(sound_grid.inner, name, hint, VOICE if trimming.get() else SOUND, action, scale))
             if not sb.clips:
                 note = "No sounds yet. Click Open folder, drop in .mp3 or .wav files, then click Reload."
+            elif trimming.get():
+                note = ("Click a sound to trim it. The untrimmed file is kept in sounds\\Originals. "
+                        "Click Done trimming to play sounds again.")
             else:
                 note = "Click to play into the call. Ctrl+Shift+1 to 9 play the first nine, in name order."
         else:
             for i, (name, clip, _path) in enumerate(sb.recorded):
-                hint = f"{len(clip) / sb.samplerate:.1f} s"
-                tiles.append(Tile(sound_grid.inner, name, hint, SOUND, lambda k=i: play_recorded(k), scale))
+                if trimming.get():
+                    hint = f"Click to trim   {len(clip) / sb.samplerate:.1f} s"
+                    action = (lambda k=i: trim_file(sb.recorded[k][2], sb.recorded[k][0], None))
+                else:
+                    hint = f"{len(clip) / sb.samplerate:.1f} s"
+                    action = (lambda k=i: play_recorded(k))
+                tiles.append(Tile(sound_grid.inner, name, hint, VOICE if trimming.get() else SOUND, action, scale))
             if not sb.recorded:
                 note = "No clips yet. Record them on the Clips tab."
             else:
@@ -761,20 +803,10 @@ def run_gui(vc, device_text, sb, devices):
         if index is None:
             return
         name, audio, path = sb.recorded[index]
-        answer = trim_dialog(root, scale, audio, sb.samplerate, devices, name, title="Trim clip", save_text="Save")
-        if answer is None:
-            return
-        new_name, part = answer
-        try:
-            new_path = recorder.save_selection(part, sb.samplerate, sb.clips_folder, f"{new_name} (trimmed)")
-            path.unlink()
-            new_path = recorder.rename_clip(new_path, new_name)
-        except OSError as exc:
-            clip_note.set(f"Couldn't save it: {exc}")
-            return
-        reload_sounds()
-        fill_clip_list(new_path)
-        clip_note.set(f"Trimmed \"{new_path.stem}\" to {len(part) / sb.samplerate:.1f} seconds.")
+        new_path = trim_file(path, name, None)
+        if new_path is not None:
+            fill_clip_list(new_path)
+            clip_note.set(f"Trimmed \"{new_path.stem}\".")
 
     def hear_selected():
         index = selected_clip()

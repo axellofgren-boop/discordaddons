@@ -333,3 +333,19 @@ def rename_clip(path: Path, new_name: str) -> Path:
     target = unique_path(path.parent, new_name, path.suffix)
     path.rename(target)
     return target
+
+
+def replace_with_trimmed(path: Path, audio: np.ndarray, samplerate: int, name: str, backup: Path | None = None) -> Path:
+    """Saves `audio` as name.wav next to `path` and removes `path`, or moves
+    it into the `backup` folder when one is given."""
+    new_path = save_selection(audio, samplerate, path.parent, f"{name} (trimmed)")
+    try:
+        if backup is not None:
+            backup.mkdir(exist_ok=True)
+            path.rename(unique_path(backup, path.stem, path.suffix))
+        else:
+            path.unlink()
+    except OSError:
+        new_path.unlink(missing_ok=True)
+        raise
+    return rename_clip(new_path, name)
